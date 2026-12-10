@@ -19,12 +19,20 @@ describe('"一切安好" is press-and-hold', () => {
     expect(overlay).not.toContain('轻按“一切安好”')
   })
 
+  it('keeps the confirmed result in a dismissible dialog', () => {
+    const result = overlay.slice(overlay.indexOf('if (receipt && !show)'), overlay.indexOf('if (!show) return null'))
+    expect(result).toContain("receipt === 'safe'")
+    expect(result).toContain('已报平安')
+    expect(result).toContain('onClick={dismissReceipt}')
+    expect(result).not.toContain('safeHold.handlers')
+  })
+
   // 2026-11-02 device test: the overlay opened on a stale "open alert" hint
   // while the status check ran; the disabled button looked ready, so a hold
   // did nothing and seemed broken. While checking, it says so.
   it('says it is checking while the button cannot be held yet', () => {
-    expect(button).toContain("confirmationMethod === 'pending'")
-    expect(button).toContain('正在检查…')
-    expect(overlay).toContain('正在检查最新状态，请稍候')
+    expect(overlay).toContain("showAsAlert && confirmationMethod === 'button'")
+    expect(button).not.toContain('Checking…')
+    expect(overlay).toContain('正在检查最新状态…')
   })
 })

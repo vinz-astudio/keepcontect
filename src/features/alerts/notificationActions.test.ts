@@ -40,6 +40,6 @@ describe('native notification action drain',()=>{
   })
   it('opens body taps without acknowledging, and rejects unscoped legacy actions',async()=>{
     const {deps,drain}=setup([{...action,action:'open'},{...action,alertId:undefined}]); await drain()
-    expect(deps.open).toHaveBeenCalledWith('self'); expect(deps.acknowledge).not.toHaveBeenCalled()
+    expect(deps.open).toHaveBeenCalledWith('self', 'alert-old'); expect(deps.acknowledge).not.toHaveBeenCalled()
   })
 })

@@ -10,6 +10,7 @@ import {
 import { useLiveness } from '@/features/baseline/useLiveness'
 import {
   getMyOpenAlert,
+  wasAutoResolved,
   acknowledgeSafe,
   acknowledgeNotificationSafe,
   sendHeartbeat,
@@ -53,6 +54,8 @@ interface LivenessContextValue {
   /** 当前解锁遮罩模式（none = 仅在真告警时才弹） */
   mode: OverlayMode
   /** 从通知点进来时立刻置位：在 getMyOpenAlert 返回前就先把解锁界面顶上来 */
+  receipt: 'safe' | 'closed' | null
+  dismissReceipt: () => void
   alertHint: boolean
   /** 演练：练习已设手势 */
   startPractice: () => void
@@ -83,8 +86,9 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
   const [alertHint, setAlertHint] = useState(
     () => localStorage.getItem('kc.openAlert') === '1',
   )
-  const alertHintRef = useRef(alertHint)
-  alertHintRef.current = alertHint
+  const notification = useRef<{ alertId?: string } | null>(null)
+  const refreshSequence = useRef(0)
+  const [receipt, setReceipt] = useState<'safe' | 'closed' | null>(null)
 
   const status = live.evaluation?.status ?? null
   const hbStatus: 'normal' | 'alert' = 'normal'
@@ -127,13 +131,13 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
       window.history.replaceState(null, '', window.location.pathname)
     } else if (launchParams.get('from') === 'notif') {
       recordViewportTrace('liveness-from-notification-query', { notificationKind })
-      if (shouldShowSelfCheckForNotificationKind(notificationKind)) setAlertHint(true)
+      openNotification(notificationKind, alertIdParam)
       window.history.replaceState(null, '', window.location.pathname) // 清掉参数，避免刷新再触发
     }
 
     // Old native shells may navigate to a prompt, but their unscoped flag is never an answer.
     void consumeLaunchNotificationDetails().then((details) => {
-      if (shouldShowSelfCheckForNotificationKind(details.kind)) setAlertHint(true)
+      if (details.kind && !notification.current?.alertId) openNotification(details.kind)
     })
 
   }, [authLoading, uid])
@@ -183,18 +187,25 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
 
   const refreshAlert = useCallback(async () => {
     try {
+      const sequence = ++refreshSequence.current
       const a = await getMyOpenAlert()
+      if (sequence !== refreshSequence.current) return
+      const opened = notification.current
+      if (opened && !a && uid) {
+        setServerAlert(null)
+        setAlertHint(true)
+        const safe = opened.alertId ? await wasAutoResolved(uid, opened.alertId) : false
+        if (sequence !== refreshSequence.current) return
+        notification.current = null
+        setReceipt(safe ? 'safe' : 'closed')
+      } else if (a) {
+        if (opened && !opened.alertId) opened.alertId = a.id
+        setReceipt(null)
+      }
       const prevAlert = serverAlertRef.current
       setServerAlert(a)
       // 记下权威状态供下次启动乐观显示；并收起本次乐观遮罩（有则 realAlert 接手）
       localStorage.setItem('kc.openAlert', a ? '1' : '0')
-      // The safety screen was showing on the stored hint, but there is no open
-      // alert: say why it closes instead of letting it vanish (2026-11-02).
-      if (!a && alertHintRef.current) {
-        toast(localStorage.getItem('kc.lang') === 'en'
-          ? 'This alert has already cleared. Nothing to confirm.'
-          : '这次告警已自动解除，无需再确认。', 'ok')
-      }
       setAlertHint(false)
 
       if (!a && (prevAlert || statusRef.current === 'alert')) {
@@ -204,7 +215,16 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
     } catch {
       /* 离线/未登录时忽略；保留 alertHint 宁可多弹也不漏 */
     }
-  }, [])
+  }, [uid])
+
+  function openNotification(kind: unknown, alertId?: string | null) {
+    if (shouldShowSelfCheckForNotificationKind(kind)) {
+      notification.current = { alertId: alertId || notification.current?.alertId }
+      setReceipt(null)
+      setAlertHint(true)
+    }
+    void refreshAlert()
+  }
 
   // 心跳：状态变化即发 + 定时发（设备侧 G1；后台/iOS 需原生承载，见 sources.ts）
   useEffect(() => {
@@ -277,7 +297,7 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
           isCurrent:()=>!cancelled && getNativePushSession()?.epoch===push.epoch && getNativePushSession()?.ownerId===uid,
           list:getPendingNativeNotificationActions,complete:completeNativeNotificationAction,
           acknowledge:acknowledgeNotificationSafe,
-          open:kind=>{if(shouldShowSelfCheckForNotificationKind(kind))setAlertHint(true);void refreshAlert()},
+          open:openNotification,
           confirmed:async()=>{await live.reload();await refreshAlert()},
           failed:()=>{setAlertHint(true)},
         })
@@ -332,8 +352,7 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
           source: data.source ?? 'unknown',
           notificationKind: data.notificationKind ?? null,
         })
-        if (shouldShowSelfCheckForNotificationKind(data.notificationKind)) setAlertHint(true)
-        void refreshAlert()
+        openNotification(data.notificationKind, data.alertId)
       }
     }
     // iOS 主屏 PWA 回到页面常走 bfcache，focus/visibility 不一定触发 → 兜底
@@ -361,6 +380,8 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
 
   const value: LivenessContextValue = {
     ...live,
+    receipt,
+    dismissReceipt: () => setReceipt(null),
     serverAlert,
     mode,
     alertHint,

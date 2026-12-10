@@ -16,7 +16,7 @@ interface ActionDeps {
   list(): Promise<NotificationAction[]>
   complete(action: NotificationAction): Promise<void>
   acknowledge(notificationId: string, alertId: string): Promise<void>
-  open(kind: string): void
+  open(kind: string, alertId?: string): void
   confirmed(): Promise<void>
   failed(error: unknown): void
 }
@@ -40,7 +40,7 @@ export function createNotificationActionDrainer(deps: ActionDeps) {
           await deps.complete(action)
           if (deps.isCurrent()) await deps.confirmed()
         } else if (action.action === 'open') {
-          deps.open(action.kind)
+          deps.open(action.kind, action.alertId)
           await deps.complete(action)
         }
         } catch (error) {
@@ -49,7 +49,7 @@ export function createNotificationActionDrainer(deps: ActionDeps) {
           if (/notification_not_owned|notification_alert_mismatch|alert_id_required/.test(message)) {
             await deps.complete(action)
           } else if (message.includes('pattern_required')) {
-            deps.open(action.kind)
+            deps.open(action.kind, action.alertId)
           }
           deps.failed(error)
         }

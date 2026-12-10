@@ -706,7 +706,7 @@ export function HomeScreen() {
   )
 
   return (
-    <LivenessProvider>
+    <LivenessProvider key={user?.id}>
       <div className="home home-prototype">
         <PassivePingBoot />
         <AlertOverlay />

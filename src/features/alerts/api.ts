@@ -147,6 +147,13 @@ export async function clearFinishedNotifications(): Promise<void> {
 }
 
 /** 我自己当前是否有 open 告警（驱动本机自证界面的服务器侧确认） */
+export async function wasAutoResolved(owner: string, alertId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('alerts')
+    .select('status,alert_events(kind)').eq('id', alertId).eq('user_id', owner).maybeSingle()
+  if (error) throw error
+  return data?.status === 'resolved' && data.alert_events.some(event => event.kind === 'auto_resolved')
+}
+
 export async function getMyOpenAlert(): Promise<Alert | null> {
   const { data: u } = await supabase.auth.getUser()
   const uid = u.user?.id

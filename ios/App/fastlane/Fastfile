@@ -54,23 +54,7 @@ platform :ios do
     ].find { |candidate| File.exist?(candidate) }
     UI.user_error!("setup_ci did not leave a keychain behind") if keychain_path.nil?
 
-    # Auto-prune oldest distribution certificate if Apple Developer Portal's
-    # limit (2 or 3 active certs) is reached on headless CI runners.
-    begin
-      all_certs = Spaceship::ConnectAPI::Certificate.all
-      dist_certs = (all_certs || []).select { |c| c.certificate_type.to_s.upcase.include?("DIST") }
-      UI.message("Found #{dist_certs.count} active distribution certificates on Apple Developer Portal")
-      if dist_certs.count >= 2
-        oldest = dist_certs.sort_by { |c| c.expiration_date || "" }.first
-        if oldest
-          UI.important("Pruning oldest distribution cert #{oldest.id} (#{oldest.name}) to stay under Apple 3-cert limit")
-          oldest.delete!
-        end
-      end
-    rescue => e
-      UI.error("Certificate pruning notice: #{e.message}")
-    end
-
+    # Leave existing team certificates intact. Let Apple report any issuance limit.
     get_certificates(
       api_key: api_key,
       keychain_path: keychain_path,
@@ -170,10 +154,15 @@ platform :ios do
     upload_to_testflight(
       api_key: api_key,
       app_identifier: APP_IDENTIFIER,
-      # Internal testers get the build once processing finishes; waiting here
-      # would just burn runner minutes.
-      skip_waiting_for_build_processing: true,
+      skip_waiting_for_build_processing: false,
       distribute_external: false
     )
+    app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+    build = Spaceship::ConnectAPI::Build.all(
+      app_id: app.id, version: options[:marketing_version], build_number: options[:build_number],
+      includes: "buildBetaDetail"
+    ).first
+    UI.user_error!("Uploaded build not found in App Store Connect") unless build
+    UI.message("TestFlight build #{build.version}: processing=#{build.processing_state}, internal=#{build.build_beta_detail&.internal_build_state}, external=#{build.build_beta_detail&.external_build_state}")
   end
 end

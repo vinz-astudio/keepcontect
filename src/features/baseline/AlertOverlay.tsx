@@ -41,7 +41,7 @@ export function AlertOverlay() {
   const passcodeAvailable = !!uid && hasPasscode(uid)
   const [usePasscode, setUsePasscode] = useState(false)
   const [passcodeInput, setPasscodeInput] = useState('')
-  const { serverAlert, mode, alertHint, confirmSafe, closeOverlay } =
+  const { serverAlert, mode, alertHint, receipt, dismissReceipt, confirmSafe, closeOverlay } =
     useLivenessContext()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -58,7 +58,7 @@ export function AlertOverlay() {
   const realAlert = serverNeedsConfirm
   // 从通知点进来时先乐观顶出解锁界面（alertHint），待 getMyOpenAlert 确认
   const showAsAlert = realAlert || alertHint
-  const confirmationMethod = getConfirmationMethod(serverAlert)
+  const confirmationMethod = getConfirmationMethod(alertHint ? null : serverAlert)
   const showPattern = !showAsAlert || confirmationMethod === 'pattern'
 
   // 弹遮罩：告警(含乐观)，或 用户主动进入的演练/设置
@@ -111,6 +111,21 @@ export function AlertOverlay() {
     onEarlyRelease: () => toast(lang === 'zh' ? '请按住“一切安好”3 秒' : 'Hold “I am safe” for 3 seconds', 'info'),
   })
 
+  if (receipt && !show) {
+    return (
+      <div className="overlay" role="dialog" aria-modal="true" aria-labelledby="notification-result">
+        <div className="overlay__card">
+          <h2 id="notification-result" className="overlay__title">
+            {receipt === 'safe' ? (lang === 'zh' ? '已报平安' : 'Checked in')
+              : (lang === 'zh' ? '当前无需确认' : 'No confirmation needed')}
+          </h2>
+          <button type="button" className="prototype-button prototype-button--primary" onClick={dismissReceipt}>
+            {lang === 'zh' ? '完成' : 'Done'}
+          </button>
+        </div>
+      </div>
+    )
+  }
   if (!show) return null
 
   // 告警路径:还没设过手势的用户在告警时现场设置(危机场景不加验证摩擦)
@@ -300,12 +315,12 @@ export function AlertOverlay() {
         )}
         {notice && forceSetup && <p className="overlay__notice">{notice}</p>}
 
-        {showAsAlert && !showPattern && (
+        {showAsAlert && confirmationMethod === 'button' && (
           <div style={{ marginBottom: 16, width: '100%', maxWidth: 280, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <button
               type="button"
               className={`overlay__safe-hold${safeHold.holding ? ' is-holding' : ''}`}
-              disabled={busy || confirmationMethod === 'pending'}
+              disabled={busy}
               aria-describedby="overlay-safe-hint"
               {...safeHold.handlers}
             >
@@ -313,16 +328,12 @@ export function AlertOverlay() {
                 <span className="overlay__safe-hold-label">
                   {busy
                     ? (lang === 'zh' ? '正在确认…' : 'Confirming…')
-                    : confirmationMethod === 'pending'
-                      ? (lang === 'zh' ? '正在检查…' : 'Checking…')
-                      : (lang === 'zh' ? '一切安好' : 'I am safe')}
+                    : (lang === 'zh' ? '一切安好' : 'I am safe')}
                 </span>
               </HoldRing>
             </button>
             <p id="overlay-safe-hint" className="overlay__safe-hint">
-              {confirmationMethod === 'pending'
-                ? (lang === 'zh' ? '正在检查最新状态，请稍候' : 'Checking your latest status…')
-                : safeHold.holding
+              {safeHold.holding
                   ? (lang === 'zh' ? '继续按住…' : 'Keep holding…')
                   : (lang === 'zh' ? '按住 3 秒' : 'Hold for 3 seconds')}
             </p>
