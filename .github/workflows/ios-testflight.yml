@@ -15,7 +15,8 @@ concurrency:
 jobs:
   testflight:
     runs-on: macos-26
-    timeout-minutes: 45
+    # 45 for the build plus up to 60 waiting for Apple to free a certificate slot.
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
 

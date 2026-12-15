@@ -93,10 +93,14 @@ platform :ios do
         force: true
       )
     rescue => e
+      # Run 49609004185: 2 active certificates, nothing revoked, and Apple
+      # still answered "reached the maximum" (recently revoked certificates
+      # appear to count for a while; not documented by Apple). Wait for the
+      # slot instead of revoking more: every 5 minutes, up to 60 minutes.
       attempts += 1
-      raise unless revoked && e.message.include?("maximum number") && attempts <= 5
-      UI.important("Apple still counts the revoked certificate; retry #{attempts}/5 in 60 s")
-      sleep 60
+      raise unless e.message.include?("maximum number") && attempts <= 12
+      UI.important("Apple reports no free certificate slot (revoked=#{revoked}); retry #{attempts}/12 in 5 min")
+      sleep 300
       retry
     end
     # The entitlements file asks for HealthKit, and a profile only carries a
