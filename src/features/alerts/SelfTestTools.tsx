@@ -3,7 +3,6 @@ import { getPushStatus, sendTestNotification, sendTestUnlock, type PushStatus } 
 import { requestDesktopNotifierCheck } from '@/features/desktop/notificationPicker'
 import { getNativeNotificationPermissionStatus } from '@/features/passive/native'
 import { SafeHoldPractice } from '@/features/alerts/SafeHoldPractice'
-import { AlarmProbe } from '@/features/alerts/AlarmProbe'
 import { getPlatform, isTauri } from '@/lib/platform'
 import { translate, useI18n, type I18nKey } from '@/lib/i18n'
 import './NotificationsCard.css'
@@ -84,7 +83,6 @@ export function SelfTestTools({ showUnlockTest = false }: { showUnlockTest?: boo
       )}
       {error && <p className="home__error">{error}</p>}
       {showHoldPractice && <SafeHoldPractice lang={lang === 'zh' ? 'zh' : 'en'} />}
-      <AlarmProbe lang={lang === 'zh' ? 'zh' : 'en'} />
     </div>
   )
 }

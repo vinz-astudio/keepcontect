@@ -22,6 +22,7 @@ import { clientPlatformLabel } from '@/lib/clientPlatformLabel'
 import { getEmergencyCardsForUser, type EmergencyCardsPayload } from '@/features/profile/emergencyApi'
 import { checkIsGuardian } from '@/features/relationships/api'
 import { Icon } from '@/features/common/Icon'
+import { AlarmProbe } from '@/features/alerts/AlarmProbe'
 
 import {
   enablePush,
@@ -206,6 +207,9 @@ export function NotificationsCard({
 
 
       {error && <p className="home__error">{error}</p>}
+
+      {/* iOS-only AlarmKit device test (2026-12-16); renders nothing elsewhere. */}
+      <AlarmProbe lang={lang === 'zh' ? 'zh' : 'en'} />
 
       {pushPrompt.home && (
         <div className="pushbar">
