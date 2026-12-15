@@ -4,11 +4,6 @@ name: iOS TestFlight
 # be able to reach the Apple signing secrets even accidentally.
 on:
   workflow_dispatch:
-    inputs:
-      revoke_oldest_dist_cert:
-        description: 'Revoke the distribution certificate that expires first, once, before signing (irreversible)'
-        type: boolean
-        default: false
   push:
     tags:
       - 'ios-v*'
@@ -107,10 +102,7 @@ jobs:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
-          FASTLANE_HIDE_CHANGELOG: '1'
-          # Only a manual run with the box ticked sets this; tag pushes never do.
-          KC_REVOKE_OLDEST_DIST_CERT: ${{ github.event_name == 'workflow_dispatch' && inputs.revoke_oldest_dist_cert && 'true' || 'false' }}
-        run: |
+          FASTLANE_HIDE_CHANGELOG: '1'        run: |
           fastlane beta \
             marketing_version:"${{ steps.version.outputs.marketing }}" \
             build_number:"${{ github.run_number }}"

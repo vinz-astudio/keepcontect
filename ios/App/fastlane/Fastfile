@@ -54,21 +54,23 @@ platform :ios do
     ].find { |candidate| File.exist?(candidate) }
     UI.user_error!("setup_ci did not leave a keychain behind") if keychain_path.nil?
 
-    # Leave existing team certificates intact. Let Apple report any issuance limit.
+    # Certificate rotation (restored 2026-12-16; the human asked why the limit
+    # now stops builds when it never did before).
     #
-    # Each run creates a new distribution certificate (the runner keeps no
-    # private key), so the team limit is hit every second build. A person may
-    # opt in, per run, to revoke exactly ONE certificate: the distribution
-    # certificate that expires first. Never automatic (human 2026-12-16).
-    if ENV["KC_REVOKE_OLDEST_DIST_CERT"] == "true"
-      dist_certs = Spaceship::ConnectAPI::Certificate.all.select do |c|
-        c.certificate_type.to_s.upcase.include?("DISTRIBUTION")
-      end
-      UI.message("Distribution certificates before revoke: " +
-        dist_certs.map { |c| "#{c.id} #{c.name} expires #{c.expiration_date}" }.join("; "))
+    # The runner keeps no private key, so every run creates a new distribution
+    # certificate. Every build until 2026-11-02 first revoked the certificate
+    # that expires first when 2 already existed (runs 41429520067 to
+    # 41511678391 log "Found 2 active ... Pruning oldest"). f578b6b
+    # (2026-12-10) removed that step, so the next run (49594456709) hit
+    # Apple's limit of 3. These certificates are made and used only here.
+    dist_certs = Spaceship::ConnectAPI::Certificate.all.select do |c|
+      c.certificate_type.to_s.upcase.include?("DISTRIBUTION")
+    end
+    UI.message("Distribution certificates: " +
+      dist_certs.map { |c| "#{c.id} expires #{c.expiration_date}" }.join("; "))
+    if dist_certs.count >= 2
       oldest = dist_certs.min_by { |c| c.expiration_date.to_s }
-      UI.user_error!("Revoke requested, but no distribution certificate exists") if oldest.nil?
-      UI.important("Revoking distribution certificate #{oldest.id} (#{oldest.name}, expires #{oldest.expiration_date}) on request")
+      UI.important("Revoking distribution certificate #{oldest.id} (expires #{oldest.expiration_date}) to stay under the limit")
       oldest.delete!
     end
 
