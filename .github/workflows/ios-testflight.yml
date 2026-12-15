@@ -102,7 +102,8 @@ jobs:
           APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
-          FASTLANE_HIDE_CHANGELOG: '1'        run: |
+          FASTLANE_HIDE_CHANGELOG: '1'
+        run: |
           fastlane beta \
             marketing_version:"${{ steps.version.outputs.marketing }}" \
             build_number:"${{ github.run_number }}"
