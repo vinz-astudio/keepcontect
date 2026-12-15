@@ -14,6 +14,8 @@ Pod::Spec.new do |s|
   s.source = { :git => 'https://github.com/vinz-astudio/keepcontect.git', :tag => package['version'] }
   s.source_files = 'ios/Sources/**/*.{swift,h,m}'
   s.ios.deployment_target = '15.0'
+  # AlarmKit exists from iOS 26; weak-link it so iOS 15-25 devices still launch.
+  s.weak_frameworks = 'AlarmKit'
   s.dependency 'Capacitor'
   # iOS reaches the alert ladder through the same Firebase project as Android,
   # so push-dispatch needs no iOS-specific branch.

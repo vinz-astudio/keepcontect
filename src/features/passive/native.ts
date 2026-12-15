@@ -91,11 +91,35 @@ interface PassivePingPlugin {
   // iOS only: HealthKit as a wake source (KC-IOS-HEALTHWAKE-SPIKE-001).
   enableHealthWake(): Promise<{ granted: boolean }>
 
+  // iOS only: AlarmKit device test (decision 2026-12-16). Not part of the alert ladder.
+  getAlarmProbeStatus(): Promise<AlarmProbeStatus>
+  requestAlarmProbeAuthorization(): Promise<AlarmProbeStatus>
+  scheduleAlarmProbe(options: { minutes: number }): Promise<AlarmProbeStatus>
+  cancelAlarmProbe(): Promise<AlarmProbeStatus>
+
   // Android only: hand a URL to the user's real browser, in its own task.
   openExternalUrl(options: { url: string }): Promise<void>
 }
 
 const PassivePing = registerPlugin<PassivePingPlugin>('PassivePing')
+
+/** AlarmKit device test. `authorization` is notDetermined | denied | authorized | unsupported | unknown. */
+export interface AlarmProbeStatus {
+  supported: boolean
+  authorization: string
+  systemVersion: string
+  /** Epoch ms of the pending test alarm, if one is scheduled. */
+  pendingFireAt?: number
+}
+
+const alarmProbeUnavailable: AlarmProbeStatus = { supported: false, authorization: 'unsupported', systemVersion: '' }
+const onIosNative = () => Capacitor.getPlatform() === 'ios' && Capacitor.isNativePlatform()
+
+export const getAlarmProbeStatus = async (): Promise<AlarmProbeStatus> =>
+  onIosNative() ? PassivePing.getAlarmProbeStatus().catch(() => alarmProbeUnavailable) : alarmProbeUnavailable
+export const requestAlarmProbeAuthorization = (): Promise<AlarmProbeStatus> => PassivePing.requestAlarmProbeAuthorization()
+export const scheduleAlarmProbe = (minutes: number): Promise<AlarmProbeStatus> => PassivePing.scheduleAlarmProbe({ minutes })
+export const cancelAlarmProbe = (): Promise<AlarmProbeStatus> => PassivePing.cancelAlarmProbe()
 
 export interface NativePushOptions {
   recipientUserId: string

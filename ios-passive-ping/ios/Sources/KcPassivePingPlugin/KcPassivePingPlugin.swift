@@ -26,7 +26,11 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clearPushNotifications", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getFcmToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "consumeLaunchNotificationKind", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "enableHealthWake", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "enableHealthWake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getAlarmProbeStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestAlarmProbeAuthorization", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scheduleAlarmProbe", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAlarmProbe", returnType: CAPPluginReturnPromise)
     ]
 
     private var notificationObserver: NSObjectProtocol?
@@ -102,6 +106,47 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["granted": granted])
             }
         }
+    }
+
+    // AlarmKit device test (KcAlarmProbe). Status calls resolve, never reject.
+    private func alarmProbeStatus() -> [String: Any] {
+        var status: [String: Any] = [
+            "supported": KcAlarmProbe.isSupported,
+            "authorization": KcAlarmProbe.authorization(),
+            "systemVersion": UIDevice.current.systemVersion,
+        ]
+        if let at = KcAlarmProbe.pendingFireAtMs() { status["pendingFireAt"] = at }
+        return status
+    }
+
+    @objc func getAlarmProbeStatus(_ call: CAPPluginCall) {
+        call.resolve(alarmProbeStatus())
+    }
+
+    @objc func requestAlarmProbeAuthorization(_ call: CAPPluginCall) {
+        Task {
+            _ = await KcAlarmProbe.requestAuthorization()
+            call.resolve(self.alarmProbeStatus())
+        }
+    }
+
+    @objc func scheduleAlarmProbe(_ call: CAPPluginCall) {
+        let minutes = call.getInt("minutes") ?? 3
+        Task {
+            do {
+                let fireAt = try await KcAlarmProbe.schedule(minutes: minutes)
+                var status = self.alarmProbeStatus()
+                status["pendingFireAt"] = fireAt.timeIntervalSince1970 * 1000
+                call.resolve(status)
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
+    }
+
+    @objc func cancelAlarmProbe(_ call: CAPPluginCall) {
+        KcAlarmProbe.cancel()
+        call.resolve(alarmProbeStatus())
     }
 
     @objc func requestNotificationPermission(_ call: CAPPluginCall) {

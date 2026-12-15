@@ -101,6 +101,8 @@
 	     sample that tells a phone in a hand from one lying on a table. Missing
 	     this string is a hard crash the moment CMPedometer is touched, not a
 	     silent refusal. -->
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Keep Contact 用闹钟提醒你确认平安；手机静音或开着专注模式时也会响。</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Keep Contact reads your phone's own step and movement history so your circle can tell you are fine without you opening the app. It never records where you go, and no movement data leaves your phone beyond a count.</string>
 	<key>NSHealthShareUsageDescription</key>
