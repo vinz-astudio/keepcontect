@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { NotificationAction } from '@/features/alerts/notificationActions'
-import { SUPABASE_URL } from '@/lib/config'
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/config'
 import { isSensorEnabled } from '@/features/signals/sensors'
 import { getClientId } from '@/lib/clientReport'
 import { APP_VERSION } from '@/lib/version'
@@ -94,7 +94,7 @@ interface PassivePingPlugin {
   // iOS only: AlarmKit device test (decision 2026-12-16). Not part of the alert ladder.
   getAlarmProbeStatus(): Promise<AlarmProbeStatus>
   requestAlarmProbeAuthorization(): Promise<AlarmProbeStatus>
-  scheduleAlarmProbe(options: { minutes: number }): Promise<AlarmProbeStatus>
+  scheduleAlarmProbe(options: { fireAt: number; secret: string; supabaseUrl: string; anonKey: string }): Promise<AlarmProbeStatus>
   cancelAlarmProbe(): Promise<AlarmProbeStatus>
 
   // Android only: hand a URL to the user's real browser, in its own task.
@@ -110,6 +110,8 @@ export interface AlarmProbeStatus {
   systemVersion: string
   /** Epoch ms of the pending test alarm, if one is scheduled. */
   pendingFireAt?: number
+  /** What happened when "我平安" was pressed on the last alarm (time, HTTP status, server reply). */
+  lastResult?: string
 }
 
 const alarmProbeUnavailable: AlarmProbeStatus = { supported: false, authorization: 'unsupported', systemVersion: '' }
@@ -118,7 +120,21 @@ const onIosNative = () => Capacitor.getPlatform() === 'ios' && Capacitor.isNativ
 export const getAlarmProbeStatus = async (): Promise<AlarmProbeStatus> =>
   onIosNative() ? PassivePing.getAlarmProbeStatus().catch(() => alarmProbeUnavailable) : alarmProbeUnavailable
 export const requestAlarmProbeAuthorization = (): Promise<AlarmProbeStatus> => PassivePing.requestAlarmProbeAuthorization()
-export const scheduleAlarmProbe = (minutes: number): Promise<AlarmProbeStatus> => PassivePing.scheduleAlarmProbe({ minutes })
+/**
+ * The alarm is the strong "是否平安" buffer; its "我平安" is recorded as 一切平安.
+ * The signed-in app arms a one-time, alarm-scoped secret (public.arm_alarm_checkin);
+ * only the alarm's stop action holds it, so no session lives in native code.
+ */
+export async function scheduleAlarmProbe(minutes: number): Promise<AlarmProbeStatus> {
+  const fireAt = Date.now() + Math.max(1, Math.min(minutes, 120)) * 60_000
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  const secret = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  const { error } = await supabase.rpc('arm_alarm_checkin' as never, {
+    _fire_at: new Date(fireAt).toISOString(), _secret: secret,
+  } as never)
+  if (error) throw new Error(`arm_alarm_checkin: ${error.message}`)
+  return PassivePing.scheduleAlarmProbe({ fireAt, secret, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY })
+}
 export const cancelAlarmProbe = (): Promise<AlarmProbeStatus> => PassivePing.cancelAlarmProbe()
 
 export interface NativePushOptions {

@@ -48,6 +48,8 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         // Runs on every process start, including background relaunches, so a
         // guard configured in an earlier session re-arms without user action.
         PassiveGuard.shared.resumeIfConfigured()
+        // An alarm "我平安" that could not reach the server retries now.
+        Task { await KcAlarmProbe.retryPendingConfirm() }
     }
 
     @objc func configure(_ call: CAPPluginCall) {
@@ -116,6 +118,7 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
             "systemVersion": UIDevice.current.systemVersion,
         ]
         if let at = KcAlarmProbe.pendingFireAtMs() { status["pendingFireAt"] = at }
+        if let result = KcAlarmProbe.lastResult() { status["lastResult"] = result }
         return status
     }
 
@@ -131,10 +134,16 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func scheduleAlarmProbe(_ call: CAPPluginCall) {
-        let minutes = call.getInt("minutes") ?? 3
+        guard let fireAtMs = call.getDouble("fireAt"), let secret = call.getString("secret"),
+              let supabaseUrl = call.getString("supabaseUrl"), let anonKey = call.getString("anonKey") else {
+            call.reject("fireAt, secret, supabaseUrl and anonKey are required")
+            return
+        }
         Task {
             do {
-                let fireAt = try await KcAlarmProbe.schedule(minutes: minutes)
+                let fireAt = try await KcAlarmProbe.schedule(
+                    fireAt: Date(timeIntervalSince1970: fireAtMs / 1000),
+                    secret: secret, supabaseUrl: supabaseUrl, anonKey: anonKey)
                 var status = self.alarmProbeStatus()
                 status["pendingFireAt"] = fireAt.timeIntervalSince1970 * 1000
                 call.resolve(status)

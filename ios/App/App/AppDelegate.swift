@@ -12,6 +12,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // starts the app is delivered the moment a notification delegate exists,
         // and anything later can miss it.
         KcPassiveBridge.registerNotificationTapCapture()
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            KcAlarmProbe.stopIntentFactory = { KcAlarmSafeIntent(alarmID: $0) }
+        }
+        #endif
         return true
     }
 
@@ -75,3 +80,27 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+#if canImport(AlarmKit)
+import AppIntents
+
+/// The AlarmKit alarm's "我平安" button (human 2026-12-16): the person's answer
+/// to "是否平安", recorded as 一切平安. It lives in the App target so App Intents
+/// metadata is extracted for it; KcAlarmProbe gets it through stopIntentFactory.
+@available(iOS 26.0, *)
+struct KcAlarmSafeIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "我平安"
+    static var description = IntentDescription("回答 KC 的「是否平安」：一切平安。")
+
+    @Parameter(title: "Alarm ID")
+    var alarmID: String
+
+    init(alarmID: String) { self.alarmID = alarmID }
+    init() { self.alarmID = "" }
+
+    func perform() async throws -> some IntentResult {
+        await KcAlarmProbe.confirm(alarmID: alarmID)
+        return .result()
+    }
+}
+#endif

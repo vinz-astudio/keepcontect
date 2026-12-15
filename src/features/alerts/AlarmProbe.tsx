@@ -19,7 +19,13 @@ export function AlarmProbe({ lang }: { lang: 'zh' | 'en' }) {
   const [error, setError] = useState<string | null>(null)
   const zh = lang === 'zh'
 
-  useEffect(() => { void getAlarmProbeStatus().then(setStatus) }, [])
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void getAlarmProbeStatus().then(setStatus) }
+    refresh()
+    // Coming back after the alarm shows what "我平安" recorded.
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
 
   if (Capacitor.getPlatform() !== 'ios' || !status) return null
 
@@ -38,7 +44,7 @@ export function AlarmProbe({ lang }: { lang: 'zh' | 'en' }) {
   return (
     <div className="pushbar" data-testid="alarm-probe">
       <p className="muted">
-        <strong>{zh ? '强提醒闹钟测试' : 'Strong alarm test'}</strong>
+        <strong>{zh ? '「是否平安」闹钟测试' : '“Are you safe?” alarm test'}</strong>
         {' · iOS '}{status.systemVersion || '?'}
         {' · '}
         {!status.supported
@@ -70,8 +76,13 @@ export function AlarmProbe({ lang }: { lang: 'zh' | 'en' }) {
       {pending && (
         <p className="muted" style={{ fontSize: '0.78rem', margin: '0.4rem 0 0' }}>
           {zh
-            ? `将在 ${pending} 响。现在：打开静音、打开专注模式、从多任务里划掉 KC、锁屏，然后等它响。`
-            : `Rings at ${pending}. Now: turn Silent on, turn a Focus on, swipe KC away, lock the phone, and wait.`}
+            ? `将在 ${pending} 响。现在：打开静音、打开专注模式、从多任务里划掉 KC、锁屏，然后等它响。响了点「我平安」，不要打开 KC，KC 会记成「一切平安」。`
+            : `Rings at ${pending}. Now: turn Silent on, turn a Focus on, swipe KC away, lock the phone, and wait. When it rings, tap “我平安” without opening KC; KC records it as safe.`}
+        </p>
+      )}
+      {status.lastResult && (
+        <p className="muted" style={{ fontSize: '0.72rem', margin: '0.4rem 0 0', wordBreak: 'break-all' }}>
+          {zh ? '上次「我平安」：' : 'Last “我平安”: '}{status.lastResult}
         </p>
       )}
       {error && <p className="home__error">{error}</p>}
