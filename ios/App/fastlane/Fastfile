@@ -55,6 +55,23 @@ platform :ios do
     UI.user_error!("setup_ci did not leave a keychain behind") if keychain_path.nil?
 
     # Leave existing team certificates intact. Let Apple report any issuance limit.
+    #
+    # Each run creates a new distribution certificate (the runner keeps no
+    # private key), so the team limit is hit every second build. A person may
+    # opt in, per run, to revoke exactly ONE certificate: the distribution
+    # certificate that expires first. Never automatic (human 2026-12-16).
+    if ENV["KC_REVOKE_OLDEST_DIST_CERT"] == "true"
+      dist_certs = Spaceship::ConnectAPI::Certificate.all.select do |c|
+        c.certificate_type.to_s.upcase.include?("DISTRIBUTION")
+      end
+      UI.message("Distribution certificates before revoke: " +
+        dist_certs.map { |c| "#{c.id} #{c.name} expires #{c.expiration_date}" }.join("; "))
+      oldest = dist_certs.min_by { |c| c.expiration_date.to_s }
+      UI.user_error!("Revoke requested, but no distribution certificate exists") if oldest.nil?
+      UI.important("Revoking distribution certificate #{oldest.id} (#{oldest.name}, expires #{oldest.expiration_date}) on request")
+      oldest.delete!
+    end
+
     get_certificates(
       api_key: api_key,
       keychain_path: keychain_path,
