@@ -75,6 +75,23 @@ platform :ios do
     # never revokes a second one.
     cert_limit = 3
     revoked = false
+    # One named certificate may be revoked by hand (workflow input
+    # revoke_cert_id), only with the human's approval for that id. Run
+    # 49611869479 waited 60 minutes with 2 listed certificates and Apple still
+    # refused a third; the human allowed revoking 2AZG4SPPGS (not the
+    # certificate that signed the newest build).
+    requested = ENV["KC_REVOKE_CERT_ID"].to_s.strip
+    unless requested.empty?
+      target = dist_certs.find { |c| c.id == requested }
+      if target
+        UI.important("Revoking requested distribution certificate #{target.id} (expires #{target.expiration_date})")
+        target.delete!
+        dist_certs.delete(target)
+        revoked = true
+      else
+        UI.important("Requested certificate #{requested} is not listed; nothing revoked for it")
+      end
+    end
     if dist_certs.count >= cert_limit
       oldest = dist_certs.min_by { |c| c.expiration_date.to_s }
       UI.important("No free slot: revoking distribution certificate #{oldest.id} (expires #{oldest.expiration_date})")

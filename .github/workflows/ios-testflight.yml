@@ -4,6 +4,11 @@ name: iOS TestFlight
 # be able to reach the Apple signing secrets even accidentally.
 on:
   workflow_dispatch:
+    inputs:
+      revoke_cert_id:
+        description: 'Revoke this one distribution certificate first (only with the human approval for that id)'
+        required: false
+        default: ''
   push:
     tags:
       - 'ios-v*'
@@ -104,6 +109,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
           FASTLANE_HIDE_CHANGELOG: '1'
+          KC_REVOKE_CERT_ID: ${{ inputs.revoke_cert_id }}
         run: |
           fastlane beta \
             marketing_version:"${{ steps.version.outputs.marketing }}" \
