@@ -14,7 +14,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         KcPassiveBridge.registerNotificationTapCapture()
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
-            KcAlarmProbe.stopIntentFactory = { KcAlarmSafeIntent(alarmID: $0) }
+            KcStrongAlarm.stopIntentFactory = { KcAlarmStopIntent(alarmID: $0) }
+            KcStrongAlarm.openIntentFactory = { KcAlarmOpenIntent(alarmID: $0) }
         }
         #endif
         return true
@@ -84,13 +85,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 #if canImport(AlarmKit)
 import AppIntents
 
-/// The AlarmKit alarm's "我平安" button (human 2026-12-16): the person's answer
-/// to "是否平安", recorded as 一切平安. It lives in the App target so App Intents
-/// metadata is extracted for it; KcAlarmProbe gets it through stopIntentFactory.
+/// The AlarmKit alarm's stop button (drawn as "X"). Human 2026-12-16: closing
+/// the alarm is NOT 一切平安. It only stops the sound; KC then opens the
+/// 「是否平安」 page the next time it is in front, and only the long press there
+/// records 一切平安. Lives in the App target so App Intents metadata is
+/// extracted; KcStrongAlarm gets it through stopIntentFactory.
 @available(iOS 26.0, *)
-struct KcAlarmSafeIntent: LiveActivityIntent {
-    static var title: LocalizedStringResource = "我平安"
-    static var description = IntentDescription("回答 KC 的「是否平安」：一切平安。")
+struct KcAlarmStopIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "停止响铃"
+    static var description = IntentDescription("停止 KC 的「是否平安」闹钟。不算报平安。")
 
     @Parameter(title: "Alarm ID")
     var alarmID: String
@@ -99,7 +102,26 @@ struct KcAlarmSafeIntent: LiveActivityIntent {
     init() { self.alarmID = "" }
 
     func perform() async throws -> some IntentResult {
-        await KcAlarmProbe.confirm(alarmID: alarmID)
+        KcStrongAlarm.stop(alarmID: alarmID)
+        return .result()
+    }
+}
+
+/// The alarm's second button: stops the sound and opens KC on the 「是否平安」 page.
+@available(iOS 26.0, *)
+struct KcAlarmOpenIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "去确认平安"
+    static var description = IntentDescription("打开 KC 的「是否平安」页面。")
+    static var openAppWhenRun: Bool = true
+
+    @Parameter(title: "Alarm ID")
+    var alarmID: String
+
+    init(alarmID: String) { self.alarmID = alarmID }
+    init() { self.alarmID = "" }
+
+    func perform() async throws -> some IntentResult {
+        KcStrongAlarm.stop(alarmID: alarmID)
         return .result()
     }
 }

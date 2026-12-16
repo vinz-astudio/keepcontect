@@ -91,11 +91,16 @@ interface PassivePingPlugin {
   // iOS only: HealthKit as a wake source (KC-IOS-HEALTHWAKE-SPIKE-001).
   enableHealthWake(): Promise<{ granted: boolean }>
 
-  // iOS only: AlarmKit device test (decision 2026-12-16). Not part of the alert ladder.
-  getAlarmProbeStatus(): Promise<AlarmProbeStatus>
-  requestAlarmProbeAuthorization(): Promise<AlarmProbeStatus>
-  scheduleAlarmProbe(options: { fireAt: number; secret: string; supabaseUrl: string; anonKey: string }): Promise<AlarmProbeStatus>
-  cancelAlarmProbe(): Promise<AlarmProbeStatus>
+  // Strong "是否平安" alarm, Plan B (decisions 2026-12-16). iOS AlarmKit, Android alarm clock.
+  getStrongAlarmStatus(): Promise<StrongAlarmStatus>
+  requestStrongAlarmAuthorization(): Promise<StrongAlarmStatus>
+  configureStrongAlarm(options: { secret: string; supabaseUrl: string; anonKey: string }): Promise<StrongAlarmStatus>
+  refreshStrongAlarm(): Promise<StrongAlarmStatus>
+  answerStrongAlarm(): Promise<StrongAlarmStatus>
+  testStrongAlarm(options: { seconds: number }): Promise<StrongAlarmStatus>
+  clearStrongAlarm(): Promise<StrongAlarmStatus>
+  /** Android only. */
+  openFullScreenIntentSettings?(): Promise<StrongAlarmStatus>
 
   // Android only: hand a URL to the user's real browser, in its own task.
   openExternalUrl(options: { url: string }): Promise<void>
@@ -103,39 +108,51 @@ interface PassivePingPlugin {
 
 const PassivePing = registerPlugin<PassivePingPlugin>('PassivePing')
 
-/** AlarmKit device test. `authorization` is notDetermined | denied | authorized | unsupported | unknown. */
-export interface AlarmProbeStatus {
+/**
+ * Strong "是否平安" alarm. `authorization`: iOS notDetermined | denied | authorized |
+ * unsupported | unknown; Android authorized (exact) | inexact.
+ */
+export interface StrongAlarmStatus {
   supported: boolean
   authorization: string
-  systemVersion: string
-  /** Epoch ms of the pending test alarm, if one is scheduled. */
-  pendingFireAt?: number
-  /** What happened when "我平安" was pressed on the last alarm (time, HTTP status, server reply). */
-  lastResult?: string
+  systemVersion?: string
+  /** Native code holds the read-only capability and can follow the server. */
+  configured?: boolean
+  /** Epoch ms of the scheduled alarm, if one is scheduled. */
+  ringAt?: number
+  /** Epoch ms of the last ring time that has passed. */
+  lastRingAt?: number
+  /** Ringing right now. */
+  ringing?: boolean
+  /** A ring is not answered yet: the 「是否平安」 page must open. */
+  askPending?: boolean
+  /** Android: exact alarm granted ("Alarms & reminders"). */
+  exactAlarm?: boolean
+  /** Android: full-screen notifications allowed. */
+  fullScreen?: boolean
+  notificationsEnabled?: boolean
+  /** Last server sync: time and result, for diagnosis. */
+  lastSync?: string
 }
 
-const alarmProbeUnavailable: AlarmProbeStatus = { supported: false, authorization: 'unsupported', systemVersion: '' }
-const onIosNative = () => Capacitor.getPlatform() === 'ios' && Capacitor.isNativePlatform()
-
-export const getAlarmProbeStatus = async (): Promise<AlarmProbeStatus> =>
-  onIosNative() ? PassivePing.getAlarmProbeStatus().catch(() => alarmProbeUnavailable) : alarmProbeUnavailable
-export const requestAlarmProbeAuthorization = (): Promise<AlarmProbeStatus> => PassivePing.requestAlarmProbeAuthorization()
-/**
- * The alarm is the strong "是否平安" buffer; its "我平安" is recorded as 一切平安.
- * The signed-in app arms a one-time, alarm-scoped secret (public.arm_alarm_checkin);
- * only the alarm's stop action holds it, so no session lives in native code.
- */
-export async function scheduleAlarmProbe(minutes: number): Promise<AlarmProbeStatus> {
-  const fireAt = Date.now() + Math.max(1, Math.min(minutes, 120)) * 60_000
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  const secret = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
-  const { error } = await supabase.rpc('arm_alarm_checkin' as never, {
-    _fire_at: new Date(fireAt).toISOString(), _secret: secret,
-  } as never)
-  if (error) throw new Error(`arm_alarm_checkin: ${error.message}`)
-  return PassivePing.scheduleAlarmProbe({ fireAt, secret, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY })
+const strongAlarmUnavailable: StrongAlarmStatus = { supported: false, authorization: 'unsupported' }
+export const onNativeApp = () => { const platform = Capacitor.getPlatform(); return platform === 'ios' || platform === 'android' }
+/** Old shells lack these methods: every call resolves, never rejects. */
+const strongAlarmCall = (call: () => Promise<StrongAlarmStatus>): Promise<StrongAlarmStatus> => {
+  try { return onNativeApp() ? call().catch(() => strongAlarmUnavailable) : Promise.resolve(strongAlarmUnavailable) }
+  catch { return Promise.resolve(strongAlarmUnavailable) }
 }
-export const cancelAlarmProbe = (): Promise<AlarmProbeStatus> => PassivePing.cancelAlarmProbe()
+
+export const getStrongAlarmStatus = () => strongAlarmCall(() => PassivePing.getStrongAlarmStatus())
+export const requestStrongAlarmAuthorization = () => strongAlarmCall(() => PassivePing.requestStrongAlarmAuthorization())
+export const configureStrongAlarm = (secret: string) =>
+  strongAlarmCall(() => PassivePing.configureStrongAlarm({ secret, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY }))
+export const refreshStrongAlarm = () => strongAlarmCall(() => PassivePing.refreshStrongAlarm())
+export const answerStrongAlarm = () => strongAlarmCall(() => PassivePing.answerStrongAlarm())
+export const testStrongAlarm = (seconds: number) => strongAlarmCall(() => PassivePing.testStrongAlarm({ seconds }))
+export const clearStrongAlarm = () => strongAlarmCall(() => PassivePing.clearStrongAlarm())
+export const openFullScreenIntentSettings = () =>
+  strongAlarmCall(() => PassivePing.openFullScreenIntentSettings?.() ?? Promise.resolve(strongAlarmUnavailable))
 
 export interface NativePushOptions {
   recipientUserId: string
@@ -179,6 +196,8 @@ export async function configureNativePassivePing(
     if (!token || (platform === 'ios' && !isSensorEnabled('app_activity'))) {
       const bindingId=safeStorageGet(NATIVE_BINDING_ID_KEY)
       clearStoredNativeBinding()
+      // Signed out: no alarm and no alarm capability stay on the device.
+      if (!token) void clearStrongAlarm()
       await checked(PassivePing.clear())
       if (bindingId) void revokePassiveCollector(bindingId).catch(()=>{})
       return

@@ -41,7 +41,7 @@ export function AlertOverlay() {
   const passcodeAvailable = !!uid && hasPasscode(uid)
   const [usePasscode, setUsePasscode] = useState(false)
   const [passcodeInput, setPasscodeInput] = useState('')
-  const { serverAlert, mode, alertHint, receipt, dismissReceipt, confirmSafe, closeOverlay } =
+  const { serverAlert, mode, alertHint, alarmAsk, receipt, dismissReceipt, confirmSafe, closeOverlay } =
     useLivenessContext()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -56,9 +56,13 @@ export function AlertOverlay() {
       serverAlert.cause === 'dark_device' ||
       serverAlert.cause === 'concern')
   const realAlert = serverNeedsConfirm
-  // 从通知点进来时先乐观顶出解锁界面（alertHint），待 getMyOpenAlert 确认
-  const showAsAlert = realAlert || alertHint
-  const confirmationMethod = getConfirmationMethod(alertHint ? null : serverAlert)
+  // 从通知点进来时先乐观顶出解锁界面（alertHint），待 getMyOpenAlert 确认。
+  // 「是否平安」闹钟响过还没回答（alarmAsk）也打开这一页：长按才是一切平安（决定 2026-12-16）。
+  const alarmOnly = alarmAsk && !realAlert
+  const showAsAlert = realAlert || alertHint || alarmAsk
+  const confirmationMethod = alarmOnly && !alertHint
+    ? 'button'
+    : getConfirmationMethod(alertHint ? null : serverAlert)
   const showPattern = !showAsAlert || confirmationMethod === 'pattern'
 
   // 弹遮罩：告警(含乐观)，或 用户主动进入的演练/设置
@@ -135,7 +139,9 @@ export function AlertOverlay() {
   const showSosAction = shouldShowSosAction({ isPatternSetup: forceSetup })
 
   const title = showAsAlert
-    ? isSelfStage
+    ? alarmOnly
+      ? (lang === 'zh' ? '你平安吗？' : 'Are you safe?')
+      : isSelfStage
       ? lang === 'zh'
         ? 'KC 正在确认您的安全'
         : 'KC Safety Confirmation'
@@ -151,7 +157,11 @@ export function AlertOverlay() {
   const setupText = getPatternSetupText(setupStep, lang)
 
   const sub = showAsAlert
-    ? confirmationMethod === 'pattern'
+    ? alarmOnly && confirmationMethod === 'button'
+      ? (lang === 'zh'
+        ? 'KC 的闹钟响了。按住“一切安好”3 秒，告诉 KC 你平安。只停止闹钟不算报平安。'
+        : 'KC’s alarm rang. Hold “I am safe” for 3 seconds to tell KC you are safe. Stopping the alarm does not count.')
+      : confirmationMethod === 'pattern'
       ? (lang === 'zh' ? '您的守护者开启了手势确认。请画出已设置的手势。' : 'Your guardian requires your pattern. Draw your existing pattern to confirm.')
       : confirmationMethod === 'pending'
         ? (lang === 'zh' ? '正在检查最新状态…' : 'Checking your latest status…')

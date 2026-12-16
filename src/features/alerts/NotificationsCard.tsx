@@ -22,7 +22,7 @@ import { clientPlatformLabel } from '@/lib/clientPlatformLabel'
 import { getEmergencyCardsForUser, type EmergencyCardsPayload } from '@/features/profile/emergencyApi'
 import { checkIsGuardian } from '@/features/relationships/api'
 import { Icon } from '@/features/common/Icon'
-import { AlarmProbe } from '@/features/alerts/AlarmProbe'
+import { StrongAlarmCard } from '@/features/alerts/StrongAlarmCard'
 
 import {
   enablePush,
@@ -208,8 +208,8 @@ export function NotificationsCard({
 
       {error && <p className="home__error">{error}</p>}
 
-      {/* iOS-only AlarmKit device test (2026-12-16); renders nothing elsewhere. */}
-      <AlarmProbe lang={lang === 'zh' ? 'zh' : 'en'} />
+      {/* Strong "是否平安" alarm (Plan B, 2026-12-16); renders nothing outside the native app. */}
+      <StrongAlarmCard lang={lang === 'zh' ? 'zh' : 'en'} />
 
       {pushPrompt.home && (
         <div className="pushbar">

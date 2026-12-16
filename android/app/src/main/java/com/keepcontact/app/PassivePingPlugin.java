@@ -290,6 +290,107 @@ public class PassivePingPlugin extends Plugin {
         }
     }
 
+    // —— Strong "是否平安" alarm (StrongAlarm) ——
+    // Same JS names as iOS KcStrongAlarm. Status calls resolve, never reject.
+
+    private JSObject strongAlarmStatus() {
+        try {
+            return JSObject.fromJSONObject(StrongAlarm.status(getContext()));
+        } catch (org.json.JSONException e) {
+            JSObject fallback = new JSObject();
+            fallback.put("supported", false);
+            fallback.put("authorization", "unknown");
+            return fallback;
+        }
+    }
+
+    private void resolveStrongAlarmAfter(PluginCall call, Runnable work) {
+        new Thread(() -> {
+            try { work.run(); } catch (RuntimeException ignored) { /* status still tells the truth */ }
+            call.resolve(strongAlarmStatus());
+        }, "kc-strong-alarm").start();
+    }
+
+    @PluginMethod
+    public void getStrongAlarmStatus(PluginCall call) {
+        call.resolve(strongAlarmStatus());
+    }
+
+    /** Android: opens "Alarms & reminders" when the exact-alarm grant is missing. */
+    @PluginMethod
+    public void requestStrongAlarmAuthorization(PluginCall call) {
+        if (!StrongAlarm.canScheduleExact(getContext())
+            && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                android.net.Uri.parse("package:" + getContext().getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { getContext().startActivity(intent); } catch (Exception ignored) { /* status shows inexact */ }
+        }
+        call.resolve(strongAlarmStatus());
+    }
+
+    /** Android 14+: the per-app "full-screen notifications" switch. */
+    @PluginMethod
+    public void openFullScreenIntentSettings(PluginCall call) {
+        Intent intent;
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                android.net.Uri.parse("package:" + getContext().getPackageName()));
+        } else {
+            intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+        } catch (Exception e) {
+            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:" + getContext().getPackageName()));
+            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { getContext().startActivity(details); } catch (Exception ignored) { /* nothing else to open */ }
+        }
+        call.resolve(strongAlarmStatus());
+    }
+
+    @PluginMethod
+    public void configureStrongAlarm(PluginCall call) {
+        String secret = call.getString("secret");
+        String url = call.getString("supabaseUrl");
+        String anon = call.getString("anonKey");
+        if (secret == null || url == null || anon == null) {
+            call.reject("secret, supabaseUrl and anonKey are required");
+            return;
+        }
+        StrongAlarm.configure(getContext(), secret, url, anon);
+        StrongAlarm.ensureChannel(getContext());
+        resolveStrongAlarmAfter(call, () -> StrongAlarm.refresh(getContext()));
+    }
+
+    @PluginMethod
+    public void refreshStrongAlarm(PluginCall call) {
+        resolveStrongAlarmAfter(call, () -> StrongAlarm.refresh(getContext()));
+    }
+
+    @PluginMethod
+    public void answerStrongAlarm(PluginCall call) {
+        StrongAlarm.answer(getContext());
+        resolveStrongAlarmAfter(call, () -> StrongAlarm.refresh(getContext()));
+    }
+
+    @PluginMethod
+    public void testStrongAlarm(PluginCall call) {
+        Double seconds = call.getDouble("seconds");
+        StrongAlarm.ensureChannel(getContext());
+        StrongAlarm.test(getContext(), seconds == null ? 120 : seconds);
+        call.resolve(strongAlarmStatus());
+    }
+
+    @PluginMethod
+    public void clearStrongAlarm(PluginCall call) {
+        StrongAlarm.clear(getContext());
+        call.resolve(strongAlarmStatus());
+    }
+
     // —— Usage Stats Permission Bridge ——
 
     @PluginMethod

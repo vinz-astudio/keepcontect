@@ -107,6 +107,11 @@
                 android:value="Emergency and personal safety monitoring for lone dwellers" />
         </service>
 
+        <!-- Strong "是否平安" alarm (StrongAlarm): fires the alarm and its "停止响铃" action. -->
+        <receiver
+            android:name=".StrongAlarmReceiver"
+            android:exported="false" />
+
         <!-- GMS Activity Recognition Broadcast Receiver -->
         <receiver
             android:name=".ActivityTransitionReceiver"
@@ -123,6 +128,10 @@
          grants this only to calling/alarm apps by default; elsewhere the
          notification simply degrades to a normal lock-screen entry. -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Strong "是否平安" alarm: an exact alarm clock. Android 14+ grants it per user
+         (Settings > Alarms & reminders); without it the alarm falls back to an
+         inexact one that may ring minutes late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Passive sensing and background survival permissions -->

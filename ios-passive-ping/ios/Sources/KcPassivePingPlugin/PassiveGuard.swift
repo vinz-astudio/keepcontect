@@ -439,6 +439,9 @@ final class PassiveGuard: NSObject {
         if revoked {
             clearEvidenceBinding()
         } else if removeFirst {
+            // Evidence reached the server, so its deadline moved: move the
+            // countdown alarm with it (KcStrongAlarm).
+            KcStrongAlarm.refreshAfterEvidence()
             flushEvidenceQueue()
         }
     }
@@ -897,6 +900,13 @@ public enum KcPassiveBridge {
         group.enter()
         NotifyFeed.fetchAndPost { posted in
             postedNotification = posted
+            group.leave()
+        }
+
+        // The server knocks near a deadline; the countdown alarm follows it.
+        group.enter()
+        Task {
+            await KcStrongAlarm.refresh()
             group.leave()
         }
 

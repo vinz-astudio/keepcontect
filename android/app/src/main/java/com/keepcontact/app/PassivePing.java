@@ -640,6 +640,9 @@ final class PassivePing {
                 int code = conn.getResponseCode();
                 if (code < 400) {
                     prefs.edit().putLong(KEY_LAST_PING, now).apply();
+                    // Activity reached the server, so its deadline moved: move the
+                    // countdown alarm with it.
+                    StrongAlarm.refreshAfterEvidence(appContext);
                 }
                 InputStream stream = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 if (stream != null) {

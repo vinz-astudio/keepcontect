@@ -38,7 +38,8 @@ import { primeAlarm } from '@/features/baseline/alarm'
 import type { BaselineConfig, Evaluation } from '@/features/baseline/types'
 import { shouldShowSelfCheckForNotificationKind } from '@/features/alerts/notificationRouting'
 import { recordViewportTrace } from '@/lib/viewportDiagnostics'
-import { consumeLaunchNotificationDetails, getPendingNativeNotificationActions, completeNativeNotificationAction, onNativeNotificationAction } from '@/features/passive/native'
+import { consumeLaunchNotificationDetails, getPendingNativeNotificationActions, completeNativeNotificationAction, onNativeNotificationAction, answerStrongAlarm } from '@/features/passive/native'
+import { armStrongAlarm, needsAnswer, syncStrongAlarm } from '@/features/alerts/strongAlarm'
 import { getNativePushSession } from '@/features/push/nativePushBinding'
 import { createNotificationActionDrainer } from '@/features/alerts/notificationActions'
 
@@ -57,6 +58,8 @@ interface LivenessContextValue {
   receipt: 'safe' | 'closed' | null
   dismissReceipt: () => void
   alertHint: boolean
+  /** 「是否平安」闹钟响过、还没有长按回答：打开「是否平安」页面（决定 2026-12-16） */
+  alarmAsk: boolean
   /** 演练：练习已设手势 */
   startPractice: () => void
   /** 设置/修改手势（首次自动触发，也可手动进入；覆盖旧手势） */
@@ -89,6 +92,9 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
   const notification = useRef<{ alertId?: string } | null>(null)
   const refreshSequence = useRef(0)
   const [receipt, setReceipt] = useState<'safe' | 'closed' | null>(null)
+  // The strong alarm rang and nobody answered yet. Kept apart from alertHint:
+  // the server may have no open alert yet, and only the long press clears it.
+  const [alarmAsk, setAlarmAsk] = useState(false)
 
   const status = live.evaluation?.status ?? null
   const hbStatus: 'normal' | 'alert' = 'normal'
@@ -378,6 +384,29 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
     }
   }, [refreshAlert])
 
+  // Strong "是否平安" alarm (Plan B): give native code its capability, keep the
+  // countdown on the server's next buffer, and open the 「是否平安」 page after a ring.
+  useEffect(() => {
+    if (!uid || authLoading) return
+    let cancelled = false
+    const check = () => {
+      if (document.visibilityState !== 'visible') return
+      void syncStrongAlarm().then((status) => {
+        if (!cancelled && needsAnswer(status)) setAlarmAsk(true)
+      })
+    }
+    void armStrongAlarm(uid).catch(() => 'server_not_ready').finally(check)
+    const timer = window.setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [uid, authLoading])
+
   const value: LivenessContextValue = {
     ...live,
     receipt,
@@ -385,16 +414,28 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
     serverAlert,
     mode,
     alertHint,
+    alarmAsk,
     startPractice: () => setMode(uid && hasPattern(uid) ? 'practice' : 'setup'),
     startSetup: () => setMode('setup'),
     closeOverlay: () => setMode('none'),
     confirmSafe: async (pattern) => {
-      if (!realAlert && !alertHint) {
+      if (!realAlert && !alertHint && !alarmAsk) {
         setMode('none') // 演练/设置：仅关闭遮罩，不动真告警
         return
       }
-      await acknowledgeSafe(serverAlert?.id, pattern)
+      if (realAlert || serverAlert?.id) {
+        await acknowledgeSafe(serverAlert?.id, pattern)
+      } else if (alarmAsk) {
+        // The alarm rang before the server opened its alert: the long press is
+        // the person's own 一切平安, recorded as a manual check-in.
+        await live.checkIn()
+      } else {
+        await acknowledgeSafe(serverAlert?.id, pattern)
+      }
       setAlertHint(false)
+      setAlarmAsk(false)
+      // Stops a ringing alarm and moves the countdown to the next buffer.
+      void answerStrongAlarm()
       await live.reload()
       await refreshAlert() // 清掉刚解除的服务器告警
       setMode('none')

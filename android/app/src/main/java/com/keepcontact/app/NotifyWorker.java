@@ -166,6 +166,11 @@ public class NotifyWorker extends Worker {
 
         AlertShadowCoverageReporter.reportIfOperational(context);
 
+        // Countdown alarm: every worker run (about every 15 minutes, and on an FCM
+        // wake) moves it to the server's next "是否平安" buffer. A run that cannot
+        // reach the server leaves the scheduled alarm in place.
+        StrongAlarm.refresh(context);
+
         if (recipient.isEmpty() || !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return Result.success();
         }

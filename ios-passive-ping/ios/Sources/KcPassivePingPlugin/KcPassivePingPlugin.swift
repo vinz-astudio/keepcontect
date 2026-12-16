@@ -27,10 +27,13 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getFcmToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "consumeLaunchNotificationKind", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "enableHealthWake", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getAlarmProbeStatus", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestAlarmProbeAuthorization", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "scheduleAlarmProbe", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "cancelAlarmProbe", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "getStrongAlarmStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestStrongAlarmAuthorization", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "configureStrongAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "refreshStrongAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "answerStrongAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "testStrongAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearStrongAlarm", returnType: CAPPluginReturnPromise)
     ]
 
     private var notificationObserver: NSObjectProtocol?
@@ -48,8 +51,8 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         // Runs on every process start, including background relaunches, so a
         // guard configured in an earlier session re-arms without user action.
         PassiveGuard.shared.resumeIfConfigured()
-        // An alarm "我平安" that could not reach the server retries now.
-        Task { await KcAlarmProbe.retryPendingConfirm() }
+        // Countdown alarm: every process start moves it to the server's next buffer.
+        Task { await KcStrongAlarm.refresh() }
     }
 
     @objc func configure(_ call: CAPPluginCall) {
@@ -110,52 +113,68 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // AlarmKit device test (KcAlarmProbe). Status calls resolve, never reject.
-    private func alarmProbeStatus() -> [String: Any] {
-        var status: [String: Any] = [
-            "supported": KcAlarmProbe.isSupported,
-            "authorization": KcAlarmProbe.authorization(),
-            "systemVersion": UIDevice.current.systemVersion,
-        ]
-        if let at = KcAlarmProbe.pendingFireAtMs() { status["pendingFireAt"] = at }
-        if let result = KcAlarmProbe.lastResult() { status["lastResult"] = result }
+    // Strong "是否平安" alarm (KcStrongAlarm). Status calls resolve, never reject.
+    private func strongAlarmStatus() -> [String: Any] {
+        var status = KcStrongAlarm.status()
+        status["systemVersion"] = UIDevice.current.systemVersion
         return status
     }
 
-    @objc func getAlarmProbeStatus(_ call: CAPPluginCall) {
-        call.resolve(alarmProbeStatus())
+    @objc func getStrongAlarmStatus(_ call: CAPPluginCall) {
+        call.resolve(strongAlarmStatus())
     }
 
-    @objc func requestAlarmProbeAuthorization(_ call: CAPPluginCall) {
+    @objc func requestStrongAlarmAuthorization(_ call: CAPPluginCall) {
         Task {
-            _ = await KcAlarmProbe.requestAuthorization()
-            call.resolve(self.alarmProbeStatus())
+            _ = await KcStrongAlarm.requestAuthorization()
+            await KcStrongAlarm.refresh()
+            call.resolve(self.strongAlarmStatus())
         }
     }
 
-    @objc func scheduleAlarmProbe(_ call: CAPPluginCall) {
-        guard let fireAtMs = call.getDouble("fireAt"), let secret = call.getString("secret"),
-              let supabaseUrl = call.getString("supabaseUrl"), let anonKey = call.getString("anonKey") else {
-            call.reject("fireAt, secret, supabaseUrl and anonKey are required")
+    @objc func configureStrongAlarm(_ call: CAPPluginCall) {
+        guard let secret = call.getString("secret"), let supabaseUrl = call.getString("supabaseUrl"),
+              let anonKey = call.getString("anonKey") else {
+            call.reject("secret, supabaseUrl and anonKey are required")
             return
         }
+        KcStrongAlarm.configure(secret: secret, supabaseUrl: supabaseUrl, anonKey: anonKey)
+        Task {
+            await KcStrongAlarm.refresh()
+            call.resolve(self.strongAlarmStatus())
+        }
+    }
+
+    @objc func refreshStrongAlarm(_ call: CAPPluginCall) {
+        Task {
+            await KcStrongAlarm.refresh()
+            call.resolve(self.strongAlarmStatus())
+        }
+    }
+
+    @objc func answerStrongAlarm(_ call: CAPPluginCall) {
+        KcStrongAlarm.answer()
+        Task {
+            await KcStrongAlarm.refresh()
+            call.resolve(self.strongAlarmStatus())
+        }
+    }
+
+    @objc func testStrongAlarm(_ call: CAPPluginCall) {
+        let seconds = call.getDouble("seconds") ?? 120
         Task {
             do {
-                let fireAt = try await KcAlarmProbe.schedule(
-                    fireAt: Date(timeIntervalSince1970: fireAtMs / 1000),
-                    secret: secret, supabaseUrl: supabaseUrl, anonKey: anonKey)
-                var status = self.alarmProbeStatus()
-                status["pendingFireAt"] = fireAt.timeIntervalSince1970 * 1000
-                call.resolve(status)
+                try await KcStrongAlarm.test(seconds: seconds)
+                call.resolve(self.strongAlarmStatus())
             } catch {
                 call.reject(error.localizedDescription)
             }
         }
     }
 
-    @objc func cancelAlarmProbe(_ call: CAPPluginCall) {
-        KcAlarmProbe.cancel()
-        call.resolve(alarmProbeStatus())
+    @objc func clearStrongAlarm(_ call: CAPPluginCall) {
+        KcStrongAlarm.clear()
+        call.resolve(strongAlarmStatus())
     }
 
     @objc func requestNotificationPermission(_ call: CAPPluginCall) {

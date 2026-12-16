@@ -14,6 +14,8 @@ public class PassivePingReceiver extends BroadcastReceiver {
             "android.intent.action.MY_PACKAGE_REPLACED".equals(action)) {
             EvidenceUploadWorker.schedule(context);
             PassivePing.updateBackgroundServices(context);
+            // A reboot or update clears system alarms: set the countdown alarm again.
+            StrongAlarm.rearm(context);
             return;
         }
 
