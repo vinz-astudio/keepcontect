@@ -39,7 +39,7 @@ export type ArmResult = 'armed' | 'not_native' | 'server_not_ready'
 /**
  * Gives native code the capability for `ownerId` and lets it schedule. Safe to
  * call on every start: the server call is idempotent. A server without migration
- * 20261216130000 answers with an error; then nothing is scheduled.
+ * 20261216101708 answers with an error; then nothing is scheduled.
  */
 export async function armStrongAlarm(ownerId: string): Promise<ArmResult> {
   if (!onNativeApp()) return 'not_native'

@@ -34,7 +34,7 @@ describe('strong alarm: closing is not 一切平安', () => {
   })
 
   it('the server retires the alarm confirmation path', () => {
-    const migration = read('supabase/migrations/20261216130000_strong_alarm_countdown.sql')
+    const migration = read('supabase/migrations/20261216101708_strong_alarm_countdown.sql')
     const confirm = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.confirm_alarm_checkin'))
     expect(confirm).toContain("'reason', 'retired'")
     expect(confirm.slice(0, confirm.indexOf('$$;'))).not.toContain('insert_behavior_ping')
@@ -62,7 +62,7 @@ describe('notifications have no one-tap 一切平安', () => {
     expect(sw).not.toContain("action: 'safe'")
     expect(sw).toContain('const shouldAckSafe = false')
     expect(read('supabase/functions/push-dispatch/index.ts')).not.toContain("action: 'safe'")
-    const migration = read('supabase/migrations/20261216130000_strong_alarm_countdown.sql')
+    const migration = read('supabase/migrations/20261216101708_strong_alarm_countdown.sql')
     expect(migration).toContain("_new CONSTANT text := 'KC 想确认您平安。请打开 KC，按住“一切安好”3 秒。'")
     expect(migration).toContain("p.proname IN ('notify_stage', 'notify_stage_before_passive_checkin')")
     // Memory M6: rewritten in place from the live body, never copied from an older file.
