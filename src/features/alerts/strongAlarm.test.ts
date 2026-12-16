@@ -62,6 +62,11 @@ describe('notifications have no one-tap 一切平安', () => {
     expect(sw).not.toContain("action: 'safe'")
     expect(sw).toContain('const shouldAckSafe = false')
     expect(read('supabase/functions/push-dispatch/index.ts')).not.toContain("action: 'safe'")
+    const migration = read('supabase/migrations/20261216130000_strong_alarm_countdown.sql')
+    expect(migration).toContain("_new CONSTANT text := 'KC 想确认您平安。请打开 KC，按住“一切安好”3 秒。'")
+    expect(migration).toContain("p.proname IN ('notify_stage', 'notify_stage_before_passive_checkin')")
+    // Memory M6: rewritten in place from the live body, never copied from an older file.
+    expect(migration).not.toMatch(/CREATE OR REPLACE FUNCTION private\.notify_stage/)
   })
 })
 

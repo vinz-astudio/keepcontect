@@ -30,6 +30,8 @@
 --    public.confirm_alarm_checkin (20261215174805) is retired: it answers
 --    'retired' and records nothing, also for TestFlight build 61 that still
 --    calls it. Only the long press on the 「是否平安」 page records 一切平安.
+-- 5. The self push text stops promising a one-tap "一切安好"; it names the long
+--    press (private.notify_stage, private.notify_stage_before_passive_checkin).
 
 -- ---------------------------------------------------------------------------
 -- 1. Projection of the next buffer
@@ -261,6 +263,43 @@ CREATE OR REPLACE FUNCTION public.confirm_alarm_checkin(_secret text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 BEGIN
   RETURN jsonb_build_object('ok', false, 'reason', 'retired');
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 5. The "是否平安" push names the long press, not a one-tap button
+-- ---------------------------------------------------------------------------
+
+-- Human 2026-12-16: a strong notification only brings the person to the
+-- 「是否平安」 page; only the long press there is 一切平安. The one-tap
+-- "一切安好" action is gone from every client (commit bf29809), so the self push
+-- must stop telling people to tap it. iOS shows this server text as is; the web
+-- and Android clients already render the same new copy themselves.
+--
+-- Memory M6: notify_stage is the dispatcher and is not copied from an older file.
+-- The live definitions are rewritten in place, the way 20260923054905 changed the
+-- previous wording. Production 2026-12-16 (read-only): the old sentence appears
+-- exactly once in private.notify_stage and once in
+-- private.notify_stage_before_passive_checkin. Any other count stops the migration.
+DO $$
+DECLARE
+  _old CONSTANT text := 'KC 正在确认您的安全。请点“一切安好”，或打开应用按提示确认。';
+  _new CONSTANT text := 'KC 想确认您平安。请打开 KC，按住“一切安好”3 秒。';
+  _fn record; _definition text; _hits integer;
+BEGIN
+  FOR _fn IN SELECT p.oid, p.proname FROM pg_proc AS p JOIN pg_namespace AS n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private' AND p.proname IN ('notify_stage', 'notify_stage_before_passive_checkin')
+  LOOP
+    _definition := pg_get_functiondef(_fn.oid);
+    _hits := (length(_definition) - length(replace(_definition, _old, ''))) / length(_old);
+    IF _hits <> 1 THEN
+      RAISE EXCEPTION 'private.% has % copies of the self push text, expected 1', _fn.proname, _hits;
+    END IF;
+    EXECUTE replace(_definition, _old, _new);
+    IF strpos(pg_get_functiondef(_fn.oid), _new) = 0 THEN
+      RAISE EXCEPTION 'private.% was not rewritten', _fn.proname;
+    END IF;
+  END LOOP;
 END;
 $$;
 
