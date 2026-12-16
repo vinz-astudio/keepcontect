@@ -68,12 +68,14 @@ platform :ios do
     end
     UI.message("Distribution certificates: " +
       dist_certs.map { |c| "#{c.id} expires #{c.expiration_date}" }.join("; "))
-    # Revoke only when there is no free slot (human 2026-12-16: "明明有空位却还要
-    # 继续撤销证书不是很搞笑吗"). Apple allows 3. Right after a revoke Apple may
-    # still count the old certificate (run 49607991372: revoked 3 -> 2, then
-    # "reached the maximum"), so creation is retried for a few minutes; it
-    # never revokes a second one.
-    cert_limit = 3
+    # Revoke the certificate that expires first when there is no free slot.
+    # This account allows 2, not 3: runs 49611869479 and 49778376099 each
+    # listed 2 certificates and Apple refused a new one for 60 minutes, while
+    # every build up to 2026-11-02 pruned at 2 and never failed. The human
+    # approved going back to "revoke at 2" on 2026-12-17. Right after a
+    # revoke Apple may still count the old certificate, so creation is
+    # retried; it never revokes a second one.
+    cert_limit = 2
     revoked = false
     # One named certificate may be revoked by hand (workflow input
     # revoke_cert_id), only with the human's approval for that id. Run
