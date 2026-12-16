@@ -33,13 +33,10 @@ export function createNotificationActionDrainer(deps: ActionDeps) {
         if (action.recipientUserId !== deps.owner || action.generation !== deps.generation) continue
         if (action.contractVersion !== 2 || !action.eventId || !action.notificationId) continue
         try {
-        if (action.action === 'acknowledge_safe') {
-          if (!action.alertId || !['self', 'concern'].includes(action.kind)) continue
-          await deps.acknowledge(action.notificationId, action.alertId)
-          if (!deps.isCurrent()) return
-          await deps.complete(action)
-          if (deps.isCurrent()) await deps.confirmed()
-        } else if (action.action === 'open') {
+        // Human 2026-12-16: a notification only brings the person to the
+        // 「是否平安」 page; only the long press there is 一切平安. A queued
+        // "acknowledge_safe" from an older shell is therefore navigation too.
+        if (action.action === 'acknowledge_safe' || action.action === 'open') {
           deps.open(action.kind, action.alertId)
           await deps.complete(action)
         }

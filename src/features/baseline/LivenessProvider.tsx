@@ -16,7 +16,6 @@ import {
   sendHeartbeat,
   type Alert,
 } from '@/features/alerts/api'
-import { toast } from '@/lib/toast'
 import { subscribeAlertSignals } from '@/features/alerts/realtime'
 import {
   getServerSensitivity,
@@ -122,18 +121,9 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
     const alertIdParam = launchParams.get('alertId') || undefined
 
     if (isAckSafe) {
-      void (async () => {
-        try {
-          if (launchParams.get('recipientUserId') !== uid) throw new Error('notification_not_owned')
-          await acknowledgeNotificationSafe(launchParams.get('notificationId') ?? '', alertIdParam ?? '')
-          await live.reload()
-          await refreshAlert()
-          toast(localStorage.getItem('kc.lang') === 'en' ? 'Confirmed safe' : '已确认安全，一切安好', 'ok')
-        } catch {
-          setAlertHint(true)
-          toast(localStorage.getItem('kc.lang') === 'en' ? 'Could not confirm safety. Please retry.' : '安全确认失败，请重试。', 'danger')
-        }
-      })()
+      // An old notification's one-tap "一切安好" only opens the 「是否平安」 page
+      // now: the long press there is the only answer (human 2026-12-16).
+      openNotification(notificationKind || 'self', alertIdParam)
       window.history.replaceState(null, '', window.location.pathname)
     } else if (launchParams.get('from') === 'notif') {
       recordViewportTrace('liveness-from-notification-query', { notificationKind })
@@ -341,18 +331,8 @@ export function LivenessProvider({ children }: { children: ReactNode }) {
         recipientUserId?: string | null
       } | null
       if (data?.type === 'kc-ack-safe') {
-        void (async () => {
-          try {
-            if (data.recipientUserId !== uid) throw new Error('notification_not_owned')
-            await acknowledgeNotificationSafe(data.notificationId ?? '',data.alertId ?? '')
-              await live.reload()
-            await refreshAlert()
-            toast(localStorage.getItem('kc.lang') === 'en' ? 'Confirmed safe' : '已确认安全，一切安好', 'ok')
-          } catch {
-            setAlertHint(true)
-            toast(localStorage.getItem('kc.lang') === 'en' ? 'Could not confirm safety. Please retry.' : '安全确认失败，请重试。', 'danger')
-          }
-        })()
+        // Old service worker: navigation only, never an acknowledgement (2026-12-16).
+        openNotification(data.notificationKind ?? 'self', data.alertId)
       } else if (data?.type === 'kc-open-alert') {
         recordViewportTrace('liveness-service-worker-open-alert', {
           source: data.source ?? 'unknown',

@@ -296,20 +296,9 @@ public class NotifyWorker extends Worker {
             .setAutoCancel(true)
             .setContentIntent(pending);
 
-        if ("self".equals(kind) && NotificationActionQueue.isUuid(alertId)) {
-            // Add 1-tap safe acknowledge action button
-            Intent safeIntent = context.getPackageManager()
-                .getLaunchIntentForPackage(context.getPackageName());
-            if (safeIntent != null) {
-                safeIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                NotificationActionQueue.attach(safeIntent, id, alertId, recipient, kind, "acknowledge_safe", generation, PushBindingStore.bindingId(context));
-                PendingIntent safePending = PendingIntent.getActivity(
-                    context, (id + "_safe").hashCode(), safeIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                String safeActionTitle = isZh() ? "一切安好" : "I'm Safe";
-                builder.addAction(0, safeActionTitle, safePending);
-            }
-        }
+        // No one-tap "一切安好" action (human 2026-12-16): a strong notification
+        // only brings the person to the 「是否平安」 page, where the long press is
+        // the only answer. Tapping the notification opens that page.
 
         if (isSelfAddressed(kind)) {
             // A plain high-priority notification lands on the lock screen
@@ -396,7 +385,7 @@ public class NotifyWorker extends Worker {
 
     private static Map<String, String> zh() {
         Map<String, String> d = new HashMap<>();
-        d.put("self", "KC 正在确认您的安全。请点“一切安好”，或打开应用按提示确认。");
+        d.put("self", "KC 想确认您平安。请打开 KC，按住“一切安好”3 秒。");
         d.put("group", "{name} 出现异常沉默，请尽快联系确认其安全。");
         d.put("community", "社区警示：{name} 长时间失联且其小组无人响应，请协助推动联系。");
         d.put("group_silent", "{name} 一直没有动静，KC 也联系不上。请尝试联系本人确认。");
@@ -423,7 +412,7 @@ public class NotifyWorker extends Worker {
 
     private static Map<String, String> en() {
         Map<String, String> d = new HashMap<>();
-        d.put("self", "KC is checking on your safety. Tap I am safe or open the app to confirm.");
+        d.put("self", "KC is checking on your safety. Open KC and hold I am safe for 3 seconds.");
         d.put("group", "{name} has gone unusually silent. Please reach out and make sure they are safe.");
         d.put("community", "Community alert: {name} is unreachable and their group has not responded.");
         d.put("group_silent", "{name} has had no activity and KC can't reach them. Please try reaching them.");

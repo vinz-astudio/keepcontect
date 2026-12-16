@@ -8,9 +8,13 @@ describe('native safety confirmation authority', () => {
     expect(read('PassivePingReceiver')).not.toContain('updateNotificationToSafe')
     expect(read('NotifyWorker')).not.toContain('updateNotificationToSafe')
   })
-  it('keeps a standard confirmation action without promising a pattern bypass', () => {
+  // Human 2026-12-16: a strong notification only brings the person to the
+  // 「是否平安」 page; only the long press there is 一切平安.
+  it('has no one-tap safe action; the notification only opens the page', () => {
     const worker = read('NotifyWorker')
-    expect(worker).toContain('builder.addAction(0, safeActionTitle, safePending)')
+    expect(worker).not.toContain('"acknowledge_safe"')
+    expect(worker).not.toContain('safeActionTitle')
     expect(worker).not.toContain('点开或轻按即完成确认')
+    expect(worker).toContain('按住“一切安好”3 秒')
   })
 })

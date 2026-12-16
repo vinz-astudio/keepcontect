@@ -13,7 +13,8 @@ describe('notification routing', () => {
     }
   })
 
-  it.each([['', 'kc-open-alert'], ['safe','kc-ack-safe']])('web notification action %s routes to %s', async (action, expected) => {
+  // Human 2026-12-16: no one-tap 一切平安; even an old "safe" action only opens the page.
+  it.each([['', 'kc-open-alert'], ['safe','kc-open-alert']])('web notification action %s routes to %s', async (action, expected) => {
     const handlers: Record<string, (event: unknown) => void> = {}
     const messages: {type: string}[] = []
     const client = { focus: () => Promise.resolve(), postMessage: (message: {type:string}) => messages.push(message) }

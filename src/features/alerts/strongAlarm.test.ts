@@ -52,6 +52,19 @@ describe('strong alarm: closing is not 一切平安', () => {
   })
 })
 
+describe('notifications have no one-tap 一切平安', () => {
+  it('iOS, Android, web push and the dispatcher offer no "一切安好" action', () => {
+    const tap = read('ios-passive-ping/ios/Sources/KcPassivePingPlugin/NotificationTap.swift')
+    expect(tap).not.toContain('ACTION_SAFE')
+    expect(tap).toContain('append(userInfo: info, action: "open")')
+    expect(read('android/app/src/main/java/com/keepcontact/app/NotifyWorker.java')).not.toContain('"acknowledge_safe"')
+    const sw = read('public/sw.js')
+    expect(sw).not.toContain("action: 'safe'")
+    expect(sw).toContain('const shouldAckSafe = false')
+    expect(read('supabase/functions/push-dispatch/index.ts')).not.toContain("action: 'safe'")
+  })
+})
+
 describe('needsAnswer', () => {
   it('opens the page while ringing or while a ring is unanswered', () => {
     expect(needsAnswer({ supported: true, authorization: 'authorized', ringing: true })).toBe(true)

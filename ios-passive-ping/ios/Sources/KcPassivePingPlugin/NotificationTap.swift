@@ -12,9 +12,10 @@ final class NotificationTap: NSObject, UNUserNotificationCenterDelegate {
     func register() {
         let center = UNUserNotificationCenter.current()
         center.delegate = self
-        let isZh = Locale.current.languageCode == "zh"
-        let safeAction = UNNotificationAction(identifier: "ACTION_SAFE", title: isZh ? "一切安好" : "I'm Safe", options: [.foreground])
-        let category = UNNotificationCategory(identifier: "KC_CARE_CHECKIN", actions: [safeAction], intentIdentifiers: [], options: [])
+        // Human 2026-12-16: a strong notification only brings the person to the
+        // 「是否平安」 page; only the long press there is 一切平安. So the category
+        // keeps its id (push-dispatch sends it) but has no one-tap "一切安好".
+        let category = UNNotificationCategory(identifier: "KC_CARE_CHECKIN", actions: [], intentIdentifiers: [], options: [])
         center.setNotificationCategories([category])
     }
     func configure(recipientUserId: String, pushBindingId: String?, revokeSecret: String?, supabaseUrl: String?, anonKey: String?, legacyToken: String?) -> String? {
@@ -44,9 +45,8 @@ final class NotificationTap: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         if let metadata = NotificationActionQueue.metadata(info) {
             guard NotificationActionQueue.shared.accepts(recipientUserId: metadata["recipientUserId"] as? String) else { return }
-            let canAcknowledge = NotificationActionQueue.shared.matchesPushBinding(metadata["pushBindingId"] as? String)
-            let action = response.actionIdentifier == "ACTION_SAFE" && canAcknowledge ? "acknowledge_safe" : "open"
-            if NotificationActionQueue.shared.append(userInfo: info, action: action) {
+            // Any tap opens the page; a tap is never an acknowledgement.
+            if NotificationActionQueue.shared.append(userInfo: info, action: "open") {
                 NotificationCenter.default.post(name: Self.pendingNotification, object: nil)
             }
         } else {

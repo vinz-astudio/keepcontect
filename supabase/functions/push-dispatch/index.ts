@@ -387,7 +387,6 @@ Deno.serve(async () => {
     let fcmSuccessCount = 0
 
     // Prepare Web Push payload
-    const isSelfStage = n.kind === 'self'
     const payload = JSON.stringify({
       kind: n.kind,
       params: paramsWithRecipientMark(
@@ -400,7 +399,7 @@ Deno.serve(async () => {
       notificationId: n.id,
       recipientUserId: n.recipient_id,
       badge: badgeByUser.get(n.recipient_id) ?? 0,
-      actions: isSelfStage ? [{ action: 'safe', title: '一切安好' }] : undefined,
+      // No one-tap "一切安好" (human 2026-12-16): only the long press in KC answers.
     })
 
     // 1. Attempt Web Push

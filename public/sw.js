@@ -3,7 +3,7 @@
 
 const DICT = {
   zh: {
-    self: 'KC 正在确认您的安全。请点“一切安好”，或打开应用按提示确认。',
+    self: 'KC 想确认您平安。请打开 KC，按住“一切安好”3 秒。',
     group: '{name} 出现异常沉默，请尽快联系确认其安全。',
     community: '社区警示：{name} 长时间失联且其小组无人响应，请协助推动联系。',
     group_silent: '{name} 一直没有动静，KC 也联系不上。请尝试联系本人确认。',
@@ -101,7 +101,6 @@ self.addEventListener('push', (event) => {
   const lang = (self.navigator.language || 'en').toLowerCase().startsWith('zh')
     ? 'zh'
     : 'en'
-  const isSelf = data.kind === 'self'
   const body = render(data)
   const options = {
     body,
@@ -111,11 +110,8 @@ self.addEventListener('push', (event) => {
     vibrate: [200, 100, 200], // Android 震动提示；iOS 忽略，无害
     data: { url: '/', kind: data.kind, alertId: data.alertId, notificationId: data.notificationId, recipientUserId: data.recipientUserId },
   }
-  if (isSelf) {
-    options.actions = [
-      { action: 'safe', title: lang === 'zh' ? '一切安好' : 'I am safe' },
-    ]
-  }
+  // No one-tap "一切安好" (human 2026-12-16): opening goes to the 「是否平安」
+  // page, where only the long press is 一切平安.
   // 同一告警的多条推送合并；renotify 让“更新”仍重新提醒而非静默替换
   // 注意：renotify 必须与 tag 一起出现，否则部分浏览器会抛错
   if (data.alertId) {
@@ -133,9 +129,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const notificationData = event.notification.data || {}
+  // Every click only opens the 「是否平安」 page. A stale "safe" action from an
+  // old notification is navigation too (human 2026-12-16).
   const isSafeAction = event.action === 'safe'
-  // Opening a notification shows the current server policy; only the button answers.
-  const shouldAckSafe = isSafeAction
+  const shouldAckSafe = false
 
   event.waitUntil(
     self.clients
