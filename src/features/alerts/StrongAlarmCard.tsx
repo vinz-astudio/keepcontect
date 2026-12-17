@@ -4,10 +4,8 @@ import {
   openFullScreenIntentSettings,
   openNativeAppSettings,
   requestStrongAlarmAuthorization,
-  testStrongAlarm,
   type StrongAlarmStatus,
 } from '@/features/passive/native'
-import { syncStrongAlarm } from '@/features/alerts/strongAlarm'
 
 /**
  * Strong "是否平安" alarm, Plan B (decisions 2026-12-16): its permissions and
@@ -60,7 +58,7 @@ export function StrongAlarmCard({ lang }: { lang: 'zh' | 'en' }) {
             : 'If KC sees no sign of you, the phone rings like an alarm clock, also in Silent mode. Stopping it does not check you in: open KC and hold “I am safe”.'}
         </p>
       )}
-      {status.supported && (
+      {status.supported && (iosAsk || iosDenied || (android && (status.exactAlarm === false || status.fullScreen === false))) && (
         <div className="pushbar__btns">
           {iosAsk && (
             <button className="pushbar__btn" disabled={busy} onClick={() => void run(requestStrongAlarmAuthorization)}>
@@ -82,14 +80,6 @@ export function StrongAlarmCard({ lang }: { lang: 'zh' | 'en' }) {
               {zh ? '开启全屏通知' : 'Allow full-screen notifications'}
             </button>
           )}
-          {(status.authorization === 'authorized' || android) && (
-            <button className="pushbar__btn" disabled={busy} onClick={() => void run(() => testStrongAlarm(120))}>
-              {zh ? '2 分钟后试响' : 'Test in 2 min'}
-            </button>
-          )}
-          <button className="pushbar__btn" disabled={busy} onClick={() => void run(syncStrongAlarm)}>
-            {zh ? '刷新' : 'Refresh'}
-          </button>
         </div>
       )}
       {android && status.fullScreen === false && (
@@ -104,12 +94,6 @@ export function StrongAlarmCard({ lang }: { lang: 'zh' | 'en' }) {
           {zh
             ? '准时闹钟没有打开：闹钟可能晚几分钟响。点「允许准时闹钟」，打开 Keep Contact 的开关。'
             : 'Exact alarms are off: the alarm may ring a few minutes late. Tap “Allow exact alarms” and turn Keep Contact on.'}
-        </p>
-      )}
-      {status.lastSync && (
-        <p className="muted" style={{ fontSize: '0.72rem', margin: '0.4rem 0 0', wordBreak: 'break-all' }}>
-          {zh ? '上次同步：' : 'Last sync: '}{status.lastSync}
-          {status.configured === false ? (zh ? ' · 未连上服务器' : ' · not connected') : ''}
         </p>
       )}
     </div>

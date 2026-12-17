@@ -477,7 +477,7 @@ export function NotificationsCard({
                         }
                         setUpdBusy(n.id)
                         try {
-                          const latest = await fetchLatest({ channel: 'released' })
+                          const latest = await fetchLatest()
                           await launchUpdate(latest ?? PRODUCTION_UPDATE_URLS)
                         } finally {
                           setUpdBusy(null)

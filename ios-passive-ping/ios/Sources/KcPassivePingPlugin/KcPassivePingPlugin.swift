@@ -32,7 +32,6 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "configureStrongAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "refreshStrongAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "answerStrongAlarm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "testStrongAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearStrongAlarm", returnType: CAPPluginReturnPromise)
     ]
 
@@ -157,18 +156,6 @@ public class KcPassivePingPlugin: CAPPlugin, CAPBridgedPlugin {
         Task {
             await KcStrongAlarm.refresh()
             call.resolve(self.strongAlarmStatus())
-        }
-    }
-
-    @objc func testStrongAlarm(_ call: CAPPluginCall) {
-        let seconds = call.getDouble("seconds") ?? 120
-        Task {
-            do {
-                try await KcStrongAlarm.test(seconds: seconds)
-                call.resolve(self.strongAlarmStatus())
-            } catch {
-                call.reject(error.localizedDescription)
-            }
         }
     }
 

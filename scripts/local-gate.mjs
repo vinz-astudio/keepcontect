@@ -117,7 +117,7 @@ export function evaluateReleaseGate(root = repoRoot) {
     }
   }
 
-  for (const rel of ['scripts/release.mjs', 'scripts/release-canary.mjs']) {
+  for (const rel of ['scripts/release.mjs']) {
     const text = readText(root, rel, failures);
     if (text !== null && hasTauriSigningFallback(text)) {
       failures.push({

@@ -1,10 +1,8 @@
-export type VersionStatus = 'canary' | 'released'
-export type VersionChannel = VersionStatus | 'public'
-
+// One release channel (human 2026-12-17): every app_versions row is a release
+// for everyone, GM included. The old canary / released split is gone; the
+// table's status and public_rollout columns are no longer read.
 export interface VersionRecord {
   version: string
-  status?: VersionStatus | null
-  public_rollout?: boolean | null
   created_at?: string | null
 }
 
@@ -39,34 +37,8 @@ function newestFirst<T extends VersionRecord>(a: T, b: T): number {
   return createdAtMs(b) - createdAtMs(a)
 }
 
-function isReleased(record: VersionRecord): boolean {
-  return record.status == null || record.status === 'released'
-}
-
-function isPublicVisible(record: VersionRecord): boolean {
-  return isReleased(record) || (record.status === 'canary' && record.public_rollout === true)
-}
-
-export function selectLatestCanary<T extends VersionRecord>(records: T[]): T | null {
-  return [...records.filter((record) => record.status === 'canary')].sort(newestFirst)[0] ?? null
-}
-
-export function selectLatestVersion<T extends VersionRecord>(
-  records: T[],
-  channel: VersionChannel,
-): T | null {
-  const primary = (() => {
-    if (channel === 'canary') return records.filter((record) => record.status === 'canary')
-    if (channel === 'public') return records.filter(isPublicVisible)
-    return records.filter(isReleased)
-  })()
-
-  const candidates =
-    channel === 'canary' && primary.length === 0
-      ? records.filter(isReleased)
-      : primary
-
-  return [...candidates].sort(newestFirst)[0] ?? null
+export function selectLatestVersion<T extends VersionRecord>(records: T[]): T | null {
+  return [...records].sort(newestFirst)[0] ?? null
 }
 
 export function isClientBehindTarget(

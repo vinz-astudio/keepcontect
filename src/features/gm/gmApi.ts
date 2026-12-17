@@ -1,9 +1,5 @@
 import { supabase } from '@/lib/supabase'
-import {
-  selectLatestVersion,
-  type VersionChannel,
-  type VersionStatus,
-} from '@/features/update/versionSelection'
+import { selectLatestVersion } from '@/features/update/versionSelection'
 
 export interface GmClient {
   user_id: string
@@ -92,41 +88,20 @@ export interface DbVersionInfo {
   version: string
   apk_url: string | null
   exe_url: string | null
-  status: VersionStatus
-  public_rollout: boolean | null
   created_at: string
 }
 
 export async function gmListVersions(): Promise<DbVersionInfo[]> {
   const { data, error } = await (supabase as any)
     .from('app_versions')
-    .select('version, apk_url, exe_url, status, public_rollout, created_at')
+    .select('version, apk_url, exe_url, created_at')
     .order('created_at', { ascending: false })
     .limit(50)
   if (error) throw error
   return (data as DbVersionInfo[]) ?? []
 }
 
-export async function gmGetLatestVersion(
-  channel: VersionChannel = 'canary',
-): Promise<DbVersionInfo | null> {
-  const versions = await gmListVersions()
-  return selectLatestVersion(versions, channel)
-}
-
-export async function gmReleaseVersion(version: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('app_versions')
-    .update({ status: 'released', public_rollout: false })
-    .eq('version', version)
-  if (error) throw error
-}
-
-export async function gmSetCanaryPublic(version: string, enabled: boolean): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('app_versions')
-    .update({ public_rollout: enabled })
-    .eq('version', version)
-    .eq('status', 'canary')
-  if (error) throw error
+/** One release channel (human 2026-12-17): the newest row is the current release. */
+export async function gmGetLatestVersion(): Promise<DbVersionInfo | null> {
+  return selectLatestVersion(await gmListVersions())
 }

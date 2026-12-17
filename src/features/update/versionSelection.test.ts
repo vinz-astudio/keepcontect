@@ -5,56 +5,31 @@ import {
   type VersionRecord,
 } from './versionSelection'
 
-describe('version channel selection', () => {
-  const rolloutRows: VersionRecord[] = [
-    {
-      version: '0.5.16',
-      status: 'released',
-      created_at: '2026-07-06T22:00:00.000Z',
-    },
-    {
-      version: '0.5.17',
-      status: 'canary',
-      public_rollout: false,
-      created_at: '2026-07-06T22:00:00.000Z',
-    },
-  ]
-
-  it('selects the newest canary version without relying on created_at order', () => {
-    expect(selectLatestVersion(rolloutRows, 'canary')?.version).toBe('0.5.17')
+// One release channel (human 2026-12-17): every row is a release for everyone.
+describe('version selection', () => {
+  it('selects the newest version without relying on created_at order', () => {
+    const rows: VersionRecord[] = [
+      { version: '0.5.17', created_at: '2026-07-06T22:00:00.000Z' },
+      { version: '0.5.16', created_at: '2026-07-07T22:00:00.000Z' },
+    ]
+    expect(selectLatestVersion(rows)?.version).toBe('0.5.17')
   })
 
-  it('keeps released users on the latest released version', () => {
-    expect(selectLatestVersion(rolloutRows, 'released')?.version).toBe('0.5.16')
+  it('ignores the retired canary status: a canary row is a release too', () => {
+    const rows = [
+      { version: '0.7.12', status: 'released', created_at: '2026-11-02T19:55:40.000Z' },
+      { version: '0.7.13', status: 'canary', created_at: '2026-12-16T17:06:40.000Z' },
+    ]
+    expect(selectLatestVersion(rows)?.version).toBe('0.7.13')
   })
 
-  it('keeps public/manual checks on released while canary is private', () => {
-    expect(selectLatestVersion(rolloutRows, 'public')?.version).toBe('0.5.16')
-  })
-
-  it('allows public/manual checks to see canary while Public is enabled', () => {
-    expect(
-      selectLatestVersion(
-        rolloutRows.map((record) =>
-          record.status === 'canary' ? { ...record, public_rollout: true } : record,
-        ),
-        'public',
-      )?.version,
-    ).toBe('0.5.17')
-  })
-
-  it('falls canary back to released when no canary build exists', () => {
-    expect(
-      selectLatestVersion(
-        [{ version: '0.5.16', status: 'released', created_at: '2026-07-06T22:00:00.000Z' }],
-        'canary',
-      )?.version,
-    ).toBe('0.5.16')
+  it('returns null for no rows', () => {
+    expect(selectLatestVersion([])).toBeNull()
   })
 })
 
 describe('GM target version comparisons', () => {
-  it('marks 0.5.16 clients behind a 0.5.17 canary target', () => {
+  it('marks 0.5.16 clients behind a 0.5.17 target', () => {
     expect(isClientBehindTarget('0.5.16', '0.5.17')).toBe(true)
   })
 

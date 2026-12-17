@@ -7,8 +7,6 @@ import {
   gmMuteUser,
   gmUnmuteUser,
   gmListVersions,
-  gmReleaseVersion,
-  gmSetCanaryPublic,
   type GmClient,
   type DbVersionInfo,
 } from '@/features/gm/gmApi'
@@ -21,7 +19,6 @@ import { toast } from '@/lib/toast'
 import { Icon } from '@/features/common/Icon'
 import {
   isClientBehindTarget,
-  selectLatestCanary,
   selectLatestVersion,
 } from '@/features/update/versionSelection'
 import { APP_VERSION } from '@/lib/version'
@@ -184,8 +181,6 @@ export function GMScreen({ active = true, onBack }: GMScreenProps) {
   const [bulkNudgeBusy, setBulkNudgeBusy] = useState(false)
   
   const [dbVersions, setDbVersions] = useState<DbVersionInfo[]>([])
-  const [publicBusy, setPublicBusy] = useState(false)
-  const [releaseBusy, setReleaseBusy] = useState(false)
   const [showDiagnostics, setShowDiagnostics] = useState(false)
 
   const load = useCallback(async () => {
@@ -310,10 +305,9 @@ export function GMScreen({ active = true, onBack }: GMScreenProps) {
     }
   }
 
-  const releasedVersion = selectLatestVersion(dbVersions, 'released')
-  const canaryVersion = selectLatestCanary(dbVersions)
+  // One release channel (human 2026-12-17): the newest version row is the target.
+  const releasedVersion = selectLatestVersion(dbVersions)
   const targetVersion = releasedVersion?.version ?? APP_VERSION
-  const canaryPublic = canaryVersion?.public_rollout === true
 
   function isRowOutdatedFor(row: UserRow, version: string): boolean {
     const officialClients = row.clients.filter((c) => clientPlatformKind(c.platform) !== 'web')
@@ -431,75 +425,6 @@ export function GMScreen({ active = true, onBack }: GMScreenProps) {
     }
   }
 
-  const handleTogglePublic = async () => {
-    if (!canaryVersion) return
-    const next = !canaryPublic
-    const confirmMsg = next
-      ? lang === 'zh'
-        ? `确认要临时开放 v${canaryVersion.version} 给普通用户手动检查更新吗？不会主动通知用户。`
-        : `Allow ordinary users to find v${canaryVersion.version} only when they manually check for updates? This will not notify them.`
-      : lang === 'zh'
-        ? `确认要关闭 v${canaryVersion.version} 的 Public 手动更新入口吗？`
-        : `Turn off the Public manual update path for v${canaryVersion.version}?`
-    const ok = window.confirm(
-      confirmMsg
-    )
-    if (!ok) return
-    setPublicBusy(true)
-    try {
-      await gmSetCanaryPublic(canaryVersion.version, next)
-      const okMsg = next
-        ? lang === 'zh'
-          ? 'Public 已开启：普通用户可手动查到 canary。'
-          : 'Public is on. Ordinary users can manually find this canary.'
-        : lang === 'zh'
-          ? 'Public 已关闭。'
-          : 'Public is off.'
-      toast(
-        okMsg,
-        'ok',
-      )
-      await load()
-    } catch (err) {
-      console.error('Failed to update public canary switch:', err)
-      toast(lang === 'zh' ? 'Public 开关失败' : 'Failed to update Public switch', 'danger')
-    } finally {
-      setPublicBusy(false)
-    }
-  }
-
-  const handleReleaseVersion = async () => {
-    if (!canaryVersion) return
-    const notifyTargets = rows.filter((row) => isRowOutdatedFor(row, canaryVersion.version))
-    const ok = window.confirm(
-      lang === 'zh'
-        ? `确认要将 v${canaryVersion.version} 正式发布为 Released 吗？会通知 ${notifyTargets.length} 位未升级用户。`
-        : `Promote v${canaryVersion.version} to Released? This will notify ${notifyTargets.length} outdated users.`
-    )
-    if (!ok) return
-    setReleaseBusy(true)
-    try {
-      await gmReleaseVersion(canaryVersion.version)
-      let notified = 0
-      for (const target of notifyTargets) {
-        await gmNudgeUpdate(target.user_id)
-        notified += 1
-      }
-      toast(
-        lang === 'zh'
-          ? `Released 已上线，已通知 ${notified} 位用户。`
-          : `Released is live. Notified ${notified} users.`,
-        'ok',
-      )
-      await load()
-    } catch (err) {
-      console.error('Failed to release version:', err)
-      toast(lang === 'zh' ? '发布失败' : 'Failed to release version', 'danger')
-    } finally {
-      setReleaseBusy(false)
-    }
-  }
-
   // 1. Filter
   const filtered = rows.filter((r) => {
     const matchSearch =
@@ -582,65 +507,6 @@ export function GMScreen({ active = true, onBack }: GMScreenProps) {
       <div className="gm__release-panel">
         <h3 className="gm__release-title">{lang === 'zh' ? '自检工具（本机）' : 'Self-test tools (this device)'}</h3>
         <SelfTestTools showUnlockTest />
-      </div>
-
-      {/* 1. Canary release controls */}
-      <div className="gm__release-panel">
-        <div className="gm__release-head">
-          <div>
-            <h3 className="gm__release-title">
-              {lang === 'zh' ? 'Canary 发布控制' : 'Canary release'}
-            </h3>
-            <p className="gm__release-copy">
-              {lang === 'zh'
-                ? 'Public 只开放手动检查；Released 才正式上线并通知。'
-                : 'Public enables manual checks only. Released promotes and notifies.'}
-            </p>
-          </div>
-          <span className="gm__release-target">
-            {canaryVersion ? `v${canaryVersion.version}` : (lang === 'zh' ? '无 canary' : 'No canary')}
-          </span>
-        </div>
-
-        {canaryVersion ? (
-          <div className="gm__release-actions">
-            <div className="gm__release-state">
-              <span className={`gm__release-pill ${canaryPublic ? 'is-public' : 'is-private'}`}>
-                {canaryPublic ? 'Public On' : 'Private Canary'}
-              </span>
-              <span className="muted">
-                {lang === 'zh'
-                  ? canaryPublic ? '普通用户手动检查可发现。' : '仅 GM 可发现。'
-                  : canaryPublic ? 'Ordinary users can find it manually.' : 'Only GMs can find it.'}
-              </span>
-            </div>
-            <div className="gm__release-buttons">
-              <button
-                type="button"
-                className={`gm__release-btn ${canaryPublic ? 'is-on' : ''}`}
-                aria-pressed={canaryPublic}
-                disabled={publicBusy || releaseBusy}
-                onClick={() => void handleTogglePublic()}
-              >
-                {publicBusy ? '...' : 'Public'}
-              </button>
-              <button
-                type="button"
-                className="gm__release-btn is-release"
-                disabled={releaseBusy || publicBusy}
-                onClick={() => void handleReleaseVersion()}
-              >
-                {releaseBusy ? '...' : 'Released'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-            {lang === 'zh'
-              ? '暂无 canary 版本。先运行 release:canary 后，这里会出现 Public / Released 控制。'
-              : 'No canary build yet. Run release:canary first, then Public / Released controls appear here.'}
-          </p>
-        )}
       </div>
 
       {/* 2. Collapsible Layout Diagnostics Card */}

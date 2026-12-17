@@ -97,7 +97,6 @@ interface PassivePingPlugin {
   configureStrongAlarm(options: { secret: string; supabaseUrl: string; anonKey: string }): Promise<StrongAlarmStatus>
   refreshStrongAlarm(): Promise<StrongAlarmStatus>
   answerStrongAlarm(): Promise<StrongAlarmStatus>
-  testStrongAlarm(options: { seconds: number }): Promise<StrongAlarmStatus>
   clearStrongAlarm(): Promise<StrongAlarmStatus>
   /** Android only. */
   openFullScreenIntentSettings?(): Promise<StrongAlarmStatus>
@@ -149,7 +148,6 @@ export const configureStrongAlarm = (secret: string) =>
   strongAlarmCall(() => PassivePing.configureStrongAlarm({ secret, supabaseUrl: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY }))
 export const refreshStrongAlarm = () => strongAlarmCall(() => PassivePing.refreshStrongAlarm())
 export const answerStrongAlarm = () => strongAlarmCall(() => PassivePing.answerStrongAlarm())
-export const testStrongAlarm = (seconds: number) => strongAlarmCall(() => PassivePing.testStrongAlarm({ seconds }))
 export const clearStrongAlarm = () => strongAlarmCall(() => PassivePing.clearStrongAlarm())
 export const openFullScreenIntentSettings = () =>
   strongAlarmCall(() => PassivePing.openFullScreenIntentSettings?.() ?? Promise.resolve(strongAlarmUnavailable))

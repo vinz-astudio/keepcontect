@@ -378,14 +378,6 @@ public class PassivePingPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void testStrongAlarm(PluginCall call) {
-        Double seconds = call.getDouble("seconds");
-        StrongAlarm.ensureChannel(getContext());
-        StrongAlarm.test(getContext(), seconds == null ? 120 : seconds);
-        call.resolve(strongAlarmStatus());
-    }
-
-    @PluginMethod
     public void clearStrongAlarm(PluginCall call) {
         StrongAlarm.clear(getContext());
         call.resolve(strongAlarmStatus());

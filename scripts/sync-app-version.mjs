@@ -1,6 +1,5 @@
 // Sync one app_versions rollout row.
 // Usage:
-//   node scripts/sync-app-version.mjs canary 0.5.17 https://...apk https://...exe
 //   node scripts/sync-app-version.mjs released 0.5.17 https://...apk https://...exe
 
 import { execFileSync } from 'node:child_process'
@@ -98,15 +97,17 @@ function trySupabaseCli(row, env) {
   }
 }
 
+// One release channel (human 2026-12-17): every version is written as
+// 'released'. The first argument is kept for old callers and must be 'released'.
 const [channel, version, apkUrl = '', exeUrl = ''] = process.argv.slice(2)
-if (!['canary', 'released'].includes(channel) || !version) {
-  console.error('Usage: node scripts/sync-app-version.mjs <canary|released> <version> [apkUrl] [exeUrl]')
+if (channel !== 'released' || !version) {
+  console.error('Usage: node scripts/sync-app-version.mjs released <version> [apkUrl] [exeUrl]')
   process.exit(1)
 }
 
 const row = {
   version,
-  status: channel,
+  status: 'released',
   apk_url: apkUrl,
   exe_url: exeUrl,
   public_rollout: false,

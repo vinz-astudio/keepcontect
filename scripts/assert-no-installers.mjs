@@ -3,7 +3,7 @@
 // 结构上安装包已经搬出 public/,原生流水线本来就看不到它们(见
 // release-artifacts/README.md)。本脚本存在是因为**上一版的做法失败过**:
 // 当时靠每条流水线各自记得调用清理脚本,结果 5 个调用点里 3 个是错的 ——
-// release.mjs 与 release-canary.mjs 把清理放在了 cap sync 之前(清的是上一次
+// release.mjs 与当时的 release-canary.mjs 把清理放在了 cap sync 之前(清的是上一次
 // 的残留),iOS 的 CI 则根本没接。代价是一个真实内容 1.2 MB 的 App 以 120 MB
 // 上传 TestFlight,以及一个正常 4.7 MB 的 APK 打成了 167 MB。
 //

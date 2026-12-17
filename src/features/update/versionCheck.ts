@@ -5,7 +5,6 @@ import { supabase } from '@/lib/supabase'
 import {
   isNewer,
   selectLatestVersion,
-  type VersionChannel,
   type VersionRecord,
 } from '@/features/update/versionSelection'
 import { currentUpdateSurface, hasRealUpdate } from '@/features/update/platformOffer'
@@ -17,12 +16,6 @@ export interface LatestInfo {
   apkUrl?: string
   exeUrl?: string
   iosUrl?: string
-  status?: Exclude<VersionChannel, 'public'>
-  publicRollout?: boolean
-}
-
-export interface FetchLatestOptions {
-  channel?: VersionChannel
 }
 
 interface DbVersionRow extends VersionRecord {
@@ -40,35 +33,22 @@ function toLatestInfo(row: DbVersionRow): LatestInfo {
     apkUrl: row.apk_url || undefined,
     exeUrl: row.exe_url || undefined,
     iosUrl: row.ios_url || undefined,
-    status: row.status ?? 'released',
-    publicRollout: row.public_rollout === true,
   }
 }
 
 
-export async function fetchLatest(options: FetchLatestOptions = {}): Promise<LatestInfo | null> {
-  const channel = options.channel ?? 'released'
-
+export async function fetchLatest(): Promise<LatestInfo | null> {
   try {
     const { data: u } = await supabase.auth.getUser()
     if (u?.user) {
-      let query = (supabase as any)
+      // One channel: every row is a release (human 2026-12-17).
+      const { data, error } = await (supabase as any)
         .from('app_versions')
-        .select('version, apk_url, exe_url, ios_url, status, public_rollout, created_at')
+        .select('version, apk_url, exe_url, ios_url, created_at')
         .order('created_at', { ascending: false })
         .limit(DB_VERSION_LIMIT)
-
-      if (channel === 'canary') {
-        query = query.in('status', ['canary', 'released'])
-      } else if (channel === 'public') {
-        query = query.or('status.eq.released,and(status.eq.canary,public_rollout.eq.true)')
-      } else {
-        query = query.eq('status', 'released')
-      }
-
-      const { data, error } = await query
       if (!error && Array.isArray(data) && data.length > 0) {
-        const latest = selectLatestVersion(data as DbVersionRow[], channel)
+        const latest = selectLatestVersion(data as DbVersionRow[])
         if (latest) return toLatestInfo(latest)
       }
     }
@@ -86,7 +66,6 @@ export async function fetchLatest(options: FetchLatestOptions = {}): Promise<Lat
         apkUrl: j.apkUrl,
         exeUrl: j.exeUrl,
         iosUrl: j.iosUrl || 'https://testflight.apple.com',
-        status: 'released',
       }
     }
   } catch {
@@ -119,16 +98,13 @@ async function maybeNotifyOnce(body: string): Promise<void> {
   }
 }
 
-export function useUpdateStatus(
-  options: FetchLatestOptions = {},
-): { latest: LatestInfo | null; outdated: boolean } {
+export function useUpdateStatus(): { latest: LatestInfo | null; outdated: boolean } {
   const [latest, setLatest] = useState<LatestInfo | null>(null)
-  const channel = options.channel ?? 'released'
 
   const check = useCallback(async () => {
-    const l = await fetchLatest({ channel })
+    const l = await fetchLatest()
     if (l) setLatest(l)
-  }, [channel])
+  }, [])
 
   useEffect(() => {
     void check()

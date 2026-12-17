@@ -39,7 +39,6 @@ public enum KcStrongAlarm {
         static let ringAt = "kc.strongAlarm.ringAt"
         static let firedAt = "kc.strongAlarm.firedAt"
         static let answeredAt = "kc.strongAlarm.answeredAt"
-        static let testUntil = "kc.strongAlarm.testUntil"
         static let lastSync = "kc.strongAlarm.lastSync"
         static let lastStop = "kc.strongAlarm.lastStop"
     }
@@ -86,7 +85,7 @@ public enum KcStrongAlarm {
     /// Sign-out: no alarm and no capability remain on the device.
     static func clear() {
         cancelScheduled()
-        for key in [Key.cap, Key.ringAt, Key.firedAt, Key.answeredAt, Key.testUntil, Key.lastSync, Key.lastStop] {
+        for key in [Key.cap, Key.ringAt, Key.firedAt, Key.answeredAt, Key.lastSync, Key.lastStop] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -155,7 +154,6 @@ public enum KcStrongAlarm {
     static func apply(ringAt: Date?) async -> String {
         let now = Date()
         rollFired(now: now)
-        if defaults.double(forKey: Key.testUntil) > now.timeIntervalSince1970 { return "test alarm kept" }
         if isRinging() { return "ringing; kept" }
         guard var target = ringAt else {
             cancelScheduled()
@@ -178,14 +176,6 @@ public enum KcStrongAlarm {
         } catch {
             return "schedule failed: \(error.localizedDescription)"
         }
-    }
-
-    /// Device test: one ring in `seconds`, kept until it has rung.
-    static func test(seconds: Double) async throws {
-        let at = Date().addingTimeInterval(max(30, min(seconds, 3600)))
-        rollFired(now: Date())
-        try await schedule(at: at)
-        defaults.set(at.timeIntervalSince1970 + 60, forKey: Key.testUntil)
     }
 
     private static func schedule(at fireAt: Date) async throws {
@@ -290,7 +280,6 @@ public enum KcStrongAlarm {
         let now = Date()
         rollFired(now: now)
         defaults.set(now.timeIntervalSince1970, forKey: Key.answeredAt)
-        defaults.removeObject(forKey: Key.testUntil)
     }
 
     /// For the web layer: what to show and whether the 「是否平安」 page must open.

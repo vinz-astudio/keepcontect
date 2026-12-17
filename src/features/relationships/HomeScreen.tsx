@@ -345,13 +345,13 @@ function EmergencyGpsCard() {
   )
 }
 
-function PreferencesCard({ isGm }: { isGm: boolean }) {
+function PreferencesCard() {
   const { lang } = useI18n()
   return (
     <>
       <PrototypeRow icon="language" title={lang === 'zh' ? '语言' : 'Language'} trailing={<LangToggle className="prototype-button prototype-button--ghost" />} />
       <PrototypeRow icon="contrast" title={lang === 'zh' ? '外观' : 'Appearance'} trailing={<ThemeToggle className="prototype-button prototype-button--ghost" />} />
-      <UpdatesCard isGm={isGm} />
+      <UpdatesCard />
     </>
   )
 }
@@ -700,7 +700,7 @@ export function HomeScreen() {
       guardianPermissions={<GuardianPermissionsCard />}
       emergency={<EmergencyInfoCard section="all" />}
       emergencyGps={<EmergencyGpsCard />}
-      preferencesUpdates={<PreferencesCard isGm={isGm} />}
+      preferencesUpdates={<PreferencesCard />}
       labels={{ account: lang === 'zh' ? '账户与设备' : 'Account & devices', safetyCheckin: lang === 'zh' ? '安全确认' : 'Safety check-in', guardianPermissions: lang === 'zh' ? '采集权限' : 'Collection permissions', emergency: lang === 'zh' ? '紧急资料' : 'Emergency information', preferencesUpdates: lang === 'zh' ? '偏好与更新' : 'Preferences & updates' }}
     />
   )

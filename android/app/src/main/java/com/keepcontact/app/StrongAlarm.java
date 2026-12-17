@@ -58,7 +58,6 @@ final class StrongAlarm {
     private static final String KEY_RING_AT = "ringAt";
     private static final String KEY_FIRED_AT = "firedAt";
     private static final String KEY_ANSWERED_AT = "answeredAt";
-    private static final String KEY_TEST_UNTIL = "testUntil";
     private static final String KEY_LAST_SYNC = "lastSync";
     private static final String KEY_LAST_REFRESH = "lastRefresh";
 
@@ -184,7 +183,6 @@ final class StrongAlarm {
         long now = System.currentTimeMillis();
         SharedPreferences p = prefs(context);
         rollFired(context, now);
-        if (p.getLong(KEY_TEST_UNTIL, 0) > now) return "test alarm kept";
         if (isRinging(context)) return "ringing; kept";
         if (ringAt == null) {
             cancelScheduled(context);
@@ -201,16 +199,6 @@ final class StrongAlarm {
         }
         if (scheduled > now && Math.abs(scheduled - target) < 30_000L) return "unchanged";
         return schedule(context, target);
-    }
-
-    /** Device test: one ring in `seconds`, kept until it has rung. */
-    static synchronized String test(Context context, double seconds) {
-        long now = System.currentTimeMillis();
-        rollFired(context, now);
-        long at = now + (long) (Math.max(30, Math.min(seconds, 3600)) * 1000);
-        String result = schedule(context, at);
-        prefs(context).edit().putLong(KEY_TEST_UNTIL, at + 60_000L).apply();
-        return result;
     }
 
     /** Boot or app update cleared the system alarm: set it again from the stored time. */
@@ -297,7 +285,7 @@ final class StrongAlarm {
             long ringAt = p.getLong(KEY_RING_AT, 0);
             long stamp = ringAt > 0 && ringAt <= now + 60_000L ? Math.min(ringAt, now) : now;
             p.edit().putLong(KEY_FIRED_AT, Math.max(stamp, p.getLong(KEY_FIRED_AT, 0)))
-                .remove(KEY_RING_AT).remove(KEY_TEST_UNTIL).apply();
+                .remove(KEY_RING_AT).apply();
         }
         ensureChannel(context);
         boolean zh = Locale.getDefault().getLanguage().startsWith("zh");
@@ -360,7 +348,7 @@ final class StrongAlarm {
         long now = System.currentTimeMillis();
         stopRinging(context);
         rollFired(context, now);
-        prefs(context).edit().putLong(KEY_ANSWERED_AT, now).remove(KEY_TEST_UNTIL).apply();
+        prefs(context).edit().putLong(KEY_ANSWERED_AT, now).apply();
     }
 
     private static Uri alarmSound() {
