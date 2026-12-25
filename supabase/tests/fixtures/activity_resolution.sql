@@ -29,14 +29,15 @@ CREATE TABLE public.group_members(user_id uuid,group_id uuid,monitored boolean,w
 CREATE TABLE public.gm_mutes(user_id uuid,muted_until timestamptz);
 CREATE TABLE public.passive_checkin_accounts(user_id uuid PRIMARY KEY,engine_mode text,active_contract_version_id uuid,
   active_epoch_id uuid,updated_at timestamptz);
-CREATE TABLE public.passive_checkin_contract_versions(id uuid PRIMARY KEY,user_id uuid,interval_minutes integer);
+CREATE TABLE public.passive_checkin_contract_versions(id uuid PRIMARY KEY,user_id uuid,interval_minutes integer,
+  consecutive_misses integer DEFAULT 1);
 CREATE TABLE public.passive_monitoring_epochs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,
   contract_version_id uuid,started_at timestamptz,ended_at timestamptz,start_reason text NOT NULL
     CHECK(start_reason IN('contract_saved','explicit_resolution','manual_reset','rollback')),end_reason text);
 CREATE UNIQUE INDEX passive_monitoring_epochs_one_active_per_user ON public.passive_monitoring_epochs(user_id) WHERE ended_at IS NULL;
 CREATE TABLE public.passive_checkin_windows(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,epoch_id uuid,
   contract_version_id uuid,ordinal bigint,window_start timestamptz,window_end timestamptz,arrival_deadline timestamptz,
-  outcome text DEFAULT 'pending',finalized_at timestamptz,superseded_reason text);
+  outcome text DEFAULT 'pending',finalized_at timestamptz,superseded_reason text,miss_kind text);
 CREATE TABLE private.passive_checkin_runtime_control(singleton boolean,globally_disabled boolean);
 INSERT INTO private.passive_checkin_runtime_control VALUES(true,true);
 CREATE TABLE private.passive_alert_causal_windows(alert_id uuid,window_id uuid,ordinal integer);

@@ -1,5 +1,7 @@
--- ADR-0045 supersedes this file's historical name: qualified own activity
--- closes ordinary alerts. A device heartbeat alone is still not an answer.
+-- ADR-0046 (2026-12-16) restores this file's name: activity never answers an open
+-- alert. Qualified own activity holds escalation (addition 1, 2026-12-25); a device
+-- heartbeat alone does not even do that. Sleep no longer withdraws an alert; a legacy
+-- silence alert waits for wake instead.
 BEGIN;
 
 SELECT plan(7);
@@ -42,7 +44,7 @@ INSERT INTO public.alerts (id, user_id, cause, status, stage, opened_at, stage_e
   ('40810000-0000-4000-8000-0000000000a2', '40810000-0000-4000-8000-000000000002',
    'dark_device', 'open', 'self', now() - interval '40 minutes', now() - interval '40 minutes', now() + interval '1 hour'),
   ('40810000-0000-4000-8000-0000000000a3', '40810000-0000-4000-8000-000000000003',
-   'silence', 'open', 'self', now() - interval '40 minutes', now() - interval '40 minutes', now() + interval '1 hour');
+   'silence', 'open', 'self', now() - interval '40 minutes', now() - interval '40 minutes', now() - interval '1 minute');
 
 -- Provenance and both timestamps are required for qualified activity.
 INSERT INTO public.behavior_pings (user_id, kind, source, at, received_at, ingest_version) VALUES
@@ -63,10 +65,10 @@ SELECT ok(
 
 SELECT public.process_escalations();
 
-SELECT is(
-  (SELECT status FROM public.alerts WHERE id = '40810000-0000-4000-8000-0000000000a1'),
-  'resolved',
-  'a fresh qualifying own ping closes an ordinary silence alert'
+SELECT ok(
+  (SELECT status = 'open' AND next_deadline > now() FROM public.alerts
+   WHERE id = '40810000-0000-4000-8000-0000000000a1'),
+  'a fresh qualifying own ping holds an ordinary silence alert open, escalation deferred'
 );
 
 SELECT is(
@@ -83,10 +85,10 @@ SELECT is(
       '40810000-0000-4000-8000-0000000000a1',
       '40810000-0000-4000-8000-0000000000a2'
     )
-      AND kind = 'auto_resolved'
+      AND kind IN ('activity_held', 'auto_resolved', 'resolved')
   ),
   1,
-  'only the qualified activity case emits an auto_resolved event'
+  'only the qualified activity case is recorded, as activity_held, and nothing resolves'
 );
 
 SELECT is(
@@ -97,26 +99,27 @@ SELECT is(
       '40810000-0000-4000-8000-0000000000a1',
       '40810000-0000-4000-8000-0000000000a2'
     )
-      AND kind = 'auto_resolved'
+      AND kind = 'self' AND params->>'reason' = 'activity_held'
+      AND recipient_id = '40810000-0000-4000-8000-000000000001'
   ),
   1,
-  'the subject receives recovery confirmation without broadcasting to uninvolved watchers'
+  'the subject is asked once to confirm on the 是否平安 page, without broadcasting to uninvolved watchers'
 );
 
-SELECT is(
-  (SELECT status FROM public.alerts WHERE id = '40810000-0000-4000-8000-0000000000a3'),
-  'resolved',
-  'sleep grace still withdraws a silence alert raised against an expected quiet window'
+SELECT ok(
+  (SELECT status = 'open' AND stage = 'self' FROM public.alerts
+   WHERE id = '40810000-0000-4000-8000-0000000000a3'),
+  'a legacy silence alert past its deadline waits while sleep is relaxed: not resolved, not escalated'
 );
 
 SELECT is(
   (
-    SELECT note
+    SELECT count(*)::integer
     FROM public.alert_events
-    WHERE alert_id = '40810000-0000-4000-8000-0000000000a3' AND kind = 'auto_resolved'
+    WHERE alert_id = '40810000-0000-4000-8000-0000000000a3' AND kind IN ('auto_resolved', 'escalated')
   ),
-  'sleep_grace',
-  'the surviving clearance names itself, so the ping-driven path cannot hide behind it in the record'
+  0,
+  'sleep grace no longer withdraws the alert, and nothing escalates during sleep'
 );
 
 SELECT * FROM finish();

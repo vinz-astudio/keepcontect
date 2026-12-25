@@ -102,7 +102,6 @@ describe('device-loss alerts are capped below terminal', () => {
     db = new PGlite()
     await db.exec(read('supabase/tests/fixtures/activity_resolution.sql'))
     await db.exec(`
-      alter table public.passive_checkin_windows add column miss_kind text;
       -- Out of scope here (covered by activityResolutionDb.test.ts): activity recovery and pattern policy.
       create function private.resolve_activity_alerts(uuid) returns void language sql as $$ select $$;
       create function private.guardian_requires_pattern(uuid) returns boolean language sql as $$ select false $$;

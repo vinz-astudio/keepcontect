@@ -125,7 +125,7 @@ WHERE id = '51000000-0000-4000-8000-0000000000a1';
 
 SELECT lives_ok(
   $$ SELECT public.resolve_alert('51000000-0000-4000-8000-0000000000a1') $$,
-  'precondition: assigned Guardian may confirm Ward safe'
+  'precondition: assigned Guardian may provisionally report Ward safe (ADR-0046 暂报平安)'
 );
 
 SELECT ok(
@@ -133,9 +133,11 @@ SELECT ok(
     SELECT 1 FROM public.alert_events
     WHERE alert_id = '51000000-0000-4000-8000-0000000000a1'
       AND actor_id = '51000000-0000-4000-8000-000000000001'
-      AND kind = 'confirmed_safe'
-  ),
-  'ADR0039-GUARDIAN-CONFIRM-01 confirmation records Guardian actor and confirmed_safe provenance'
+      AND kind = 'provisional_safe'
+  )
+  AND (SELECT status = 'open' AND next_deadline IS NULL FROM public.alerts
+       WHERE id = '51000000-0000-4000-8000-0000000000a1'),
+  'ADR0039-GUARDIAN-CONFIRM-01 / ADR-0046 暂报平安 records the Guardian actor, keeps the alert open and stops escalation'
 );
 
 SELECT ok(
