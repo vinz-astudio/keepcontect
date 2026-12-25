@@ -87,3 +87,42 @@ describe('system notification device-loss copy', () => {
     }
   })
 })
+
+// ADR-0046 (2026-12-16) + additions (2026-12-25): activity and a responder's 暂报平安 never
+// resolve; the subject's reminder must say only their own confirmation clears the alert,
+// and responders must not be told the alert was resolved.
+describe('ADR-0046 hold and 暂报平安 copy on every channel', () => {
+  function swRender(language: string) {
+    const context: Record<string, unknown> = {
+      self: { addEventListener() {}, navigator: { language } },
+    }
+    runInNewContext(read('public/sw.js'), context)
+    return context.render as (data: { kind: string; body?: string; params?: Record<string, string> }) => string
+  }
+
+  it.each([
+    ['zh-CN', { kind: 'self', params: { reason: 'activity_held' } }, '长按确认'],
+    ['zh-CN', { kind: 'self', params: { reason: 'provisional_safe', actor: 'Bo' } }, 'Bo 已暂报你平安'],
+    ['zh-CN', { kind: 'activity_held', params: { target: 'Ana' } }, '检测到 Ana 有新活动，告警暂停升级'],
+    ['zh-CN', { kind: 'provisional_safe', params: { actor: 'Bo', target: 'Ana' } }, 'Bo 已暂报 Ana 平安，等本人确认'],
+    ['en', { kind: 'self', params: { reason: 'provisional_safe', actor: 'Bo' } }, 'Bo reported you safe for now'],
+    ['en', { kind: 'provisional_safe', params: { actor: 'Bo', target: 'Ana' } }, 'Waiting for Ana to confirm'],
+  ])('Web Push (%s) renders %j', (language, data, expected) => {
+    const copy = swRender(language)(data)
+    expect(copy).toContain(expected)
+    expect(copy).not.toMatch(/告警解除|已自动解除|已确认安全|resolved/i)
+  })
+
+  it('Web Push keeps the generic self prompt when no reason is given', () => {
+    expect(swRender('zh-CN')({ kind: 'self', params: {} })).toContain('按住“一切安好”3 秒')
+  })
+
+  it('Android renders the same keys and reads params.reason for self', () => {
+    const worker = read('android/app/src/main/java/com/keepcontact/app/NotifyWorker.java')
+    for (const key of ['self_activity_held', 'self_provisional_safe', 'activity_held', 'provisional_safe']) {
+      expect(worker.match(new RegExp(`d\\.put\\("${key}"`, 'g'))).toHaveLength(2)
+    }
+    expect(worker).toContain('optString("reason"')
+    expect(worker).toContain('已暂报 {target} 平安，等本人确认。')
+  })
+})

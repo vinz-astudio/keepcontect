@@ -9,6 +9,8 @@ const NOTIF_KINDS = new Set([
   'on_it',
   'resolved',
   'auto_resolved',
+  'activity_held',
+  'provisional_safe',
   'task_invite',
   'task_due',
   'task_missed',
@@ -87,6 +89,15 @@ function lostContactKey(kind: string, params: Record<string, string>): string | 
   return null
 }
 
+// ADR-0046: after a hold or a responder's 暂报平安 the subject gets a `self` reminder that
+// says why; only their own confirmation on the 「是否平安」 page clears the alert.
+const SELF_REMINDER_REASONS = new Set(['activity_held', 'provisional_safe'])
+
+function selfReminderKey(kind: string, params: Record<string, string>): string | null {
+  if (kind !== 'self' || !SELF_REMINDER_REASONS.has(params.reason ?? '')) return null
+  return `notif.self.${params.reason}`
+}
+
 function fill(value: string | undefined): string {
   return value || translate('notif.someone')
 }
@@ -99,6 +110,7 @@ export function renderNotificationCopy(
   const params = paramsRecord(notification.params)
   const targetIsViewer = isCurrentUserTarget(params, viewer)
   const key = lostContactKey(notification.kind, params) ??
+    selfReminderKey(notification.kind, params) ??
     (targetIsViewer &&
     (notification.kind === 'on_it' ||
       notification.kind === 'resolved' ||

@@ -210,6 +210,11 @@ enum NotifyFeed {
             effectiveKind += "_you"
             template = dict[effectiveKind] ?? template
         }
+        // ADR-0046: a self reminder after a hold or a responder's 暂报平安 says why.
+        let reason = params?["reason"] as? String ?? ""
+        if effectiveKind == "self", reason == "activity_held" || reason == "provisional_safe" {
+            template = dict["self_" + reason] ?? template
+        }
 
         let someone = isZh ? "某位成员" : "A member"
         func value(_ key: String) -> String {
@@ -235,6 +240,10 @@ enum NotifyFeed {
         "on_it_you": "{actor} 正在跟进你的情况。",
         "resolved": "{target} 已确认安全，告警解除。",
         "resolved_you": "你已确认安全，告警解除。",
+        "self_activity_held": "检测到你在使用手机。请打开「是否平安」页面长按确认，告警才会解除。",
+        "self_provisional_safe": "{actor} 已暂报你平安。请打开「是否平安」页面长按确认，告警才会解除。",
+        "activity_held": "检测到 {target} 有新活动，告警暂停升级，等本人确认平安。",
+        "provisional_safe": "{actor} 已暂报 {target} 平安，等本人确认。",
         "task_invite": "{name} 为你设置了报平安任务，请打开 App 确认是否接受。",
         "task_due": "到点报平安啦，点开 App 完成确认。",
         "task_missed": "{name} 未完成定时报平安，请关注。",
@@ -254,6 +263,10 @@ enum NotifyFeed {
         "on_it_you": "{actor} is following up on you.",
         "resolved": "{target} is confirmed safe. Alert resolved.",
         "resolved_you": "You are confirmed safe. Alert resolved.",
+        "self_activity_held": "KC sees you using your phone. Open the “Are you safe?” page and hold to confirm; only that clears the alert.",
+        "self_provisional_safe": "{actor} reported you safe for now. Open the “Are you safe?” page and hold to confirm; only that clears the alert.",
+        "activity_held": "{target} is active again. Escalation is paused until they confirm they are safe.",
+        "provisional_safe": "{actor} reported {target} safe for now. Waiting for {target} to confirm.",
         "task_invite": "{name} set up a check-in task for you. Open the app to accept or decline.",
         "task_due": "Time to check in — open the app to confirm.",
         "task_missed": "{name} missed a scheduled check-in. Please look in on them.",

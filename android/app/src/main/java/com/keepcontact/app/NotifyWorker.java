@@ -363,6 +363,12 @@ public class NotifyWorker extends Worker {
             kind = kind + "_you";
             tpl = dict.get(kind);
         }
+        // ADR-0046: a self reminder after a hold or a responder's 暂报平安 says why.
+        String reason = params != null ? params.optString("reason", "") : "";
+        if ("self".equals(kind) && ("activity_held".equals(reason) || "provisional_safe".equals(reason))) {
+            String reasonTpl = dict.get("self_" + reason);
+            if (reasonTpl != null) tpl = reasonTpl;
+        }
         // ADR-0039 rev.1 / ADR-0040 rev.1 / ADR-0042: losing the device is not a missing
         // person, and a passive silent miss is worded as "KC lost contact". Legacy silence
         // alerts carry no cause and keep their original copy.
@@ -399,6 +405,10 @@ public class NotifyWorker extends Worker {
         d.put("on_it_you", "{actor} 正在跟进你的情况。");
         d.put("resolved", "{target} 已确认安全，告警解除。");
         d.put("resolved_you", "你已确认安全，告警解除。");
+        d.put("self_activity_held", "检测到你在使用手机。请打开「是否平安」页面长按确认，告警才会解除。");
+        d.put("self_provisional_safe", "{actor} 已暂报你平安。请打开「是否平安」页面长按确认，告警才会解除。");
+        d.put("activity_held", "检测到 {target} 有新活动，告警暂停升级，等本人确认平安。");
+        d.put("provisional_safe", "{actor} 已暂报 {target} 平安，等本人确认。");
         d.put("task_invite", "{name} 为你设置了报平安任务，请打开 App 确认是否接受。");
         d.put("task_due", "到点报平安啦，点开 App 完成确认。");
         d.put("task_missed", "{name} 未完成定时报平安，请关注。");
@@ -426,6 +436,10 @@ public class NotifyWorker extends Worker {
         d.put("on_it_you", "{actor} is following up on you.");
         d.put("resolved", "{target} is confirmed safe. Alert resolved.");
         d.put("resolved_you", "You are confirmed safe. Alert resolved.");
+        d.put("self_activity_held", "KC sees you using your phone. Open the Are you safe? page and hold to confirm; only that clears the alert.");
+        d.put("self_provisional_safe", "{actor} reported you safe for now. Open the Are you safe? page and hold to confirm; only that clears the alert.");
+        d.put("activity_held", "{target} is active again. Escalation is paused until they confirm they are safe.");
+        d.put("provisional_safe", "{actor} reported {target} safe for now. Waiting for {target} to confirm.");
         d.put("task_invite", "{name} set up a check-in task for you. Open the app to accept or decline.");
         d.put("task_due", "Time to check in — open the app to confirm.");
         d.put("task_missed", "{name} missed a scheduled check-in. Please look in on them.");

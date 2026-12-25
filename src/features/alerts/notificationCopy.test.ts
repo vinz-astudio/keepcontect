@@ -152,3 +152,20 @@ describe('device-loss notification copy', () => {
     expect(copy).not.toMatch(/unlock/i)
   })
 })
+
+describe('ADR-0046 in-app copy', () => {
+  it.each([
+    [{ kind: 'self', body: '', params: { reason: 'activity_held' } }, 'hold to confirm; only that clears the alert'],
+    [{ kind: 'self', body: '', params: { reason: 'provisional_safe', actor: 'Bo' } }, 'Bo reported you safe for now'],
+    [{ kind: 'activity_held', body: '', params: { target: 'Ana' } }, 'Ana is active again. Escalation is paused'],
+    [{ kind: 'provisional_safe', body: '', params: { actor: 'Bo', target: 'Ana' } }, 'Bo reported Ana safe for now'],
+  ])('renders %j', (notification, expected) => {
+    const copy = renderNotificationCopy(notification)
+    expect(copy).toContain(expected)
+    expect(copy).not.toMatch(/resolved/i)
+  })
+
+  it('keeps the generic self prompt without a reason', () => {
+    expect(renderNotificationCopy({ kind: 'self', body: '', params: {} })).toContain('hold “I am safe” for 3 seconds')
+  })
+})
